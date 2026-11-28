@@ -472,7 +472,6 @@ def manage_registrations(event_id):
     )
     response.headers["Cache-Control"] = "no-store"
     return response
-
 @event_registration_api.route("/events/<int:event_id>/registrations/admin/<int:registration_id>/cancel", methods=["POST"])
 @login_required
 def admin_cancel_registration(event_id, registration_id):
@@ -503,15 +502,11 @@ def admin_cancel_registration(event_id, registration_id):
         db.session.rollback()
         raise
     return redirect(url_for("event_registration_api.manage_registrations", event_id=event_id))
-
-
 def csv_safe(value):
     text = str(value or "") if not isinstance(value, int) else str(value)
     if text.lstrip().startswith(("=", "+", "-", "@")) or text.startswith(("\t", "\r", "\n")):
         return "'" + text
     return text
-
-
 @event_registration_api.route("/events/<int:event_id>/registrations/admin/export", methods=["GET"])
 @login_required
 def export_registrations(event_id):
@@ -535,8 +530,6 @@ def export_registrations(event_id):
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff"
     })
-
-
 @event_registration_api.app_context_processor
 def bulk_rsvp_context():
     if request.endpoint == "manage_events" and current_user.is_authenticated and current_user.is_admin():
@@ -544,8 +537,6 @@ def bulk_rsvp_context():
             session["rsvp_csrf_token"] = secrets.token_urlsafe(32)
         return {"bulk_rsvp_csrf_token": session["rsvp_csrf_token"]}
     return {}
-
-
 @event_registration_api.route("/events/registrations/admin/bulk", methods=["POST"])
 @login_required
 def bulk_registration_settings():
@@ -595,3 +586,111 @@ def bulk_registration_settings():
         raise
     flash(f"RSVPs {action}d for {changed} event(s). {len(ids) - changed} already had that setting.", "rsvp_bulk_success")
     return redirect(url_for("manage_events"))
+
+
+# Frontend dashboard: supports the existing JWT and session authentication.
+from api.authorize import auth_required
+from flask import g
+from functools import wraps
+
+def dashboard_admin(fn):
+    @wraps(fn)
+    @auth_required()
+    def guarded(*args, **kwargs):
+        if not g.current_user.is_admin():
+            return jsonify(error='Administrator access required.'), 403
+        # A non-simple custom header requires a trusted CORS preflight.
+        if request.method == 'POST' and (not request.is_json or request.headers.get('X-Origin') != 'client'):
+            return jsonify(error='Invalid dashboard request.'), 403
+        response = current_app.make_response(fn(*args, **kwargs))
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+    return guarded
+
+@event_registration_api.route('/rsvp/dashboard', methods=['GET'])
+@dashboard_admin
+def dashboard_events():
+    rows = []
+    for event in Event.query.order_by(Event.date, Event.id).all():
+        settings = db.session.get(EventRegistrationSettings, event.id)
+        regs = EventRegistration.query.filter_by(event_id=event.id).all()
+        rows.append(dict(id=event.id, title=event.title, date=event.date,
+            enabled=bool(settings and settings.enabled), open=registration_open(event, settings),
+            capacity=settings.capacity if settings else None,
+            confirmed=sum(r.total_attendees for r in regs if r.status=='confirmed'),
+            waitlisted=sum(r.total_attendees for r in regs if r.status=='waitlisted')))
+    return jsonify(events=rows)
+
+@event_registration_api.route('/rsvp/dashboard/bulk', methods=['POST'])
+@dashboard_admin
+def dashboard_bulk():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict): return jsonify(error='Invalid request.'), 400
+    ids, enabled = data.get('ids'), data.get('enabled')
+    if type(enabled) is not bool or not isinstance(ids,list) or not ids or any(type(i) is not int or i<=0 for i in ids):
+        return jsonify(error='Select valid events and an action.'), 400
+    db.session.rollback()
+    try:
+        for event_id in sorted(set(ids)):
+            lock_event(event_id)
+            if db.session.get(Event,event_id) is None:
+                db.session.rollback()
+                return jsonify(error='Event no longer exists. No changes saved.'),404
+            settings = db.session.get(EventRegistrationSettings,event_id)
+            if settings is None:
+                if not enabled: continue
+                settings = EventRegistrationSettings(event_id=event_id,enabled=True,capacity=None,waitlist_enabled=True)
+                db.session.add(settings)
+            else: settings.enabled=enabled
+            db.session.flush()
+            if enabled: promote_waitlist(event_id,settings)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+    return jsonify(message='RSVP settings saved.')
+
+@event_registration_api.route('/rsvp/dashboard/<int:event_id>', methods=['GET'])
+@dashboard_admin
+def dashboard_attendees(event_id):
+    if db.session.get(Event,event_id) is None: return jsonify(error='Event not found.'),404
+    return jsonify(registrations=[dict(id=r.id, full_name=r.full_name, email=r.email, total_attendees=r.total_attendees, status=r.status) for r in EventRegistration.query.filter_by(event_id=event_id).order_by(EventRegistration.created_at).all()])
+
+@event_registration_api.route('/rsvp/dashboard/<int:event_id>/<int:registration_id>/cancel', methods=['POST'])
+@dashboard_admin
+def dashboard_cancel(event_id,registration_id):
+    db.session.rollback()
+    try:
+        lock_event(event_id)
+        r=EventRegistration.query.filter_by(id=registration_id,event_id=event_id).first()
+        if r is None:
+            db.session.rollback()
+            return jsonify(error='Registration not found.'),404
+        if r.status!='cancelled':
+            r.status='cancelled'
+            db.session.flush()
+            settings=db.session.get(EventRegistrationSettings,event_id)
+            if settings: promote_waitlist(event_id,settings)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+    return jsonify(message='Registration cancelled.')
+
+@event_registration_api.route('/rsvp/dashboard/<int:event_id>/export', methods=['GET'])
+@dashboard_admin
+def dashboard_export(event_id):
+    return dashboard_csv(event_id)
+
+def dashboard_csv(event_id):
+    if db.session.get(Event,event_id) is None: abort(404)
+    status=request.args.get('status','confirmed')
+    if status not in ('all','confirmed','waitlisted','cancelled'): abort(400)
+    query=EventRegistration.query.filter_by(event_id=event_id)
+    if status!='all': query=query.filter_by(status=status)
+    output=io.StringIO(newline='')
+    writer=csv.writer(output,quoting=csv.QUOTE_ALL)
+    writer.writerow(['Name','Email','Adults','Children','Total','Status','Registered (UTC)'])
+    for r in query.order_by(EventRegistration.created_at,EventRegistration.id).all():
+        writer.writerow([csv_safe(v) for v in (r.full_name,r.email,r.adults,r.children,r.total_attendees,r.status,r.created_at.isoformat())])
+    return Response(output.getvalue(),content_type='text/csv; charset=utf-8',headers={'Content-Disposition':f'attachment; filename="event-{event_id}-{status}.csv"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
