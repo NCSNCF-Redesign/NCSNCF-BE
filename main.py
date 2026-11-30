@@ -43,6 +43,7 @@ from api.resources import resources_api
 from api.media_hub import media_hub_api
 from api.survey import survey_api # Import your survey blueprint
 from api.media import media_api
+from api.milestones import milestones_api
 
 # database Initialization functions
 from model.user import User, initUsers
@@ -66,7 +67,7 @@ from model.event_registration import (
     EventRegistrationSettings
 )
 from model.media import Media
-# from model.announcement import Announcement ##temporary revert
+from model.milestones import Milestones, initMilestones
 
 # server only Views
 
@@ -113,8 +114,9 @@ app.register_blueprint(event_registration_api)
 app.register_blueprint(resources_api)
 app.register_blueprint(media_hub_api)
 app.register_blueprint(media_api)
+app.register_blueprint(milestones_api)
 
-# Database Models for Storing Editable Page Content & Milestones (Defined before db.create_all())
+# Database Models for Storing Editable Page Content (Defined before db.create_all())
 class PageContent(db.Model):
     __tablename__ = 'page_content'
     id = db.Column(db.Integer, primary_key=True)
@@ -129,25 +131,6 @@ class PageContent(db.Model):
             "hero_title": self.hero_title,
             "org_subtitle": self.org_subtitle,
             "hero_desc": self.hero_desc
-        }
-
-class Milestone(db.Model):
-    __tablename__ = 'milestones'
-    id = db.Column(db.Integer, primary_key=True)
-    year = db.Column(db.String(20), nullable=False)
-    title = db.Column(db.String(200), nullable=False)
-    description = db.Column(db.Text, nullable=False)
-    image_url = db.Column(db.String(500), nullable=True)
-    display_order = db.Column(db.Integer, default=0)
-
-    def read(self):
-        return {
-            "id": self.id,
-            "year": self.year,
-            "title": self.title,
-            "description": self.description,
-            "image_url": self.image_url,
-            "display_order": self.display_order
         }
 
 # Jokes file initialization & Table creation
@@ -500,55 +483,6 @@ def manage_media():
         return abort(403)
     return render_template("media.html")
 
-# Milestone API Endpoints
-@app.route('/api/milestones', methods=['GET'])
-def get_milestones():
-    milestones = Milestone.query.order_by(Milestone.display_order.asc(), Milestone.id.asc()).all()
-    return jsonify([m.read() for m in milestones]), 200
-
-@app.route('/api/milestones', methods=['POST'])
-def create_milestone():
-    data = request.get_json() or {}
-    img_url = data.get('image_url', '').strip()
-    if not img_url:
-        img_url = None
-
-    milestone = Milestone(
-        year=data.get('year', ''),
-        title=data.get('title', ''),
-        description=data.get('description', ''),
-        image_url=img_url,
-        display_order=data.get('display_order', 0)
-    )
-    db.session.add(milestone)
-    db.session.commit()
-    return jsonify({"message": "Milestone created successfully", "data": milestone.read()}), 201
-
-@app.route('/api/milestones/<int:milestone_id>', methods=['PUT'])
-def update_milestone(milestone_id):
-    milestone = Milestone.query.get_or_404(milestone_id)
-    data = request.get_json() or {}
-    
-    milestone.year = data.get('year', milestone.year)
-    milestone.title = data.get('title', milestone.title)
-    milestone.description = data.get('description', milestone.description)
-    
-    if 'image_url' in data:
-        img_url = data.get('image_url', '').strip()
-        milestone.image_url = img_url if img_url else None
-
-    milestone.display_order = data.get('display_order', milestone.display_order)
-    
-    db.session.commit()
-    return jsonify({"message": "Milestone updated successfully", "data": milestone.read()}), 200
-
-@app.route('/api/milestones/<int:milestone_id>', methods=['DELETE'])
-def delete_milestone(milestone_id):
-    milestone = Milestone.query.get_or_404(milestone_id)
-    db.session.delete(milestone)
-    db.session.commit()
-    return jsonify({"message": "Milestone deleted successfully"}), 200
-
 # API Endpoint to Fetch Home Page Content
 @app.route('/api/page-content/<page_key>', methods=['GET'])
 def get_page_content(page_key):
@@ -590,6 +524,7 @@ def generate_data():
     initMicroblogs()
     initPersonas()
     initPersonaUsers()
+    initMilestones()
     seed_schedules()
 
 app.cli.add_command(custom_cli)
