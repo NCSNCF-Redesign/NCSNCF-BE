@@ -1,0 +1,68 @@
+[
+  {
+    "id": "press-1",
+    "title": "Poway Padres Softball Team Celebrates Gold Medal Season",
+    "date": "2026-10-15",
+    "category": "Article",
+    "source": "San Diego Union-Tribune",
+    "url": "https://www.sandiegouniontribune.com",
+    "summary": "Athletes with special needs and volunteer coaches from Poway finish an undefeated season, inspiring community members across North County.",
+    "thumbnail": "https://raw.githubusercontent.com/NCSNCF-Redesign/NCSNCF-FE/main/images/gallery/poway-padres-gold-medal.jpg",
+    "author": "Sports Desk"
+  },
+  {
+    "id": "press-2",
+    "title": "Monte Vista Independent Living Housing Project Groundbreaking",
+    "date": "2026-09-22",
+    "category": "Article",
+    "source": "Poway News Chieftain",
+    "url": "https://www.sandiegouniontribune.com/pomerado-news",
+    "summary": "Foundation President Tony Rubino and local civic leaders unveil blueprints for affordable, supported independent housing in North County.",
+    "thumbnail": "https://raw.githubusercontent.com/NCSNCF-Redesign/NCSNCF-FE/main/images/gallery/community-fundrasing-event.jpg",
+    "author": "Local News Staff"
+  },
+  {
+    "id": "press-3",
+    "title": "FOX 5 San Diego Feature: Building Community for Special Needs Families",
+    "date": "2026-08-10",
+    "category": "Video",
+    "source": "FOX 5 San Diego",
+    "url": "https://fox5sandiego.com",
+    "summary": "Special broadcast highlighting NCSNCF's recreational tournaments, weekend socials, and life-skills workshops for adults with disabilities.",
+    "thumbnail": "https://raw.githubusercontent.com/NCSNCF-Redesign/NCSNCF-FE/main/images/NCSNCF.jpg",
+    "author": "Community News"
+  },
+  {
+    "id": "press-4",
+    "title": "Two Decades of Inclusion: Celebrating 20 Years of NCSNCF",
+    "date": "2026-06-04",
+    "category": "Press Release",
+    "source": "NCSNCF Official Press",
+    "url": "https://www.ncspecialneedsfoundation.com",
+    "summary": "Official foundation statement marking 20 years of humanitarian service, athletic programs, and caregiver retreat weekends across Poway and Ramona.",
+    "thumbnail": "https://raw.githubusercontent.com/NCSNCF-Redesign/NCSNCF-FE/main/images/gallery/celebrating-20-years.jpg",
+    "author": "Tony Rubino"
+  },
+  {
+    "id": "press-5",
+    "title": "Annual Caregiver Retreat in Julian Offers Rest and Respite",
+    "date": "2026-05-18",
+    "category": "Photo Gallery",
+    "source": "North County Community Voice",
+    "url": "https://www.ncspecialneedsfoundation.com/gallery/",
+    "summary": "Photographic retrospective of the annual mountain retreat providing respite, friendship, and collaborative circles for family caregivers.",
+    "thumbnail": "https://raw.githubusercontent.com/NCSNCF-Redesign/NCSNCF-FE/main/images/gallery/group-photo.jpg",
+    "author": "Staff Reporter"
+  },
+  {
+    "id": "press-6",
+    "title": "NBC 7 San Diego: Softball League Connects Neurodivergent Youth",
+    "date": "2026-03-12",
+    "category": "Video",
+    "source": "NBC 7 San Diego",
+    "url": "https://www.nbcsandiego.com",
+    "summary": "Inspiring video interview with athletes, parents, and community volunteers highlighting the transformative impact of inclusive sports.",
+    "thumbnail": "https://raw.githubusercontent.com/NCSNCF-Redesign/NCSNCF-FE/main/images/gallery/bowling-party-1.jpg",
+    "author": "NBC 7 Spotlight"
+  }
+]

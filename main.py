@@ -40,6 +40,7 @@ from api.presence_api import presence_api
 from api.calendar import calendar_api
 from api.event_registration import event_registration_api
 from api.resources import resources_api
+from api.media_hub import media_hub_api
 from api.survey import survey_api # Import your survey blueprint
 from api.media import media_api
 
@@ -110,6 +111,7 @@ app.register_blueprint(presence_api)  # Register the generic presence event API
 app.register_blueprint(calendar_api)
 app.register_blueprint(event_registration_api)
 app.register_blueprint(resources_api)
+app.register_blueprint(media_hub_api)
 app.register_blueprint(media_api)
 
 # Database Models for Storing Editable Page Content & Milestones (Defined before db.create_all())
