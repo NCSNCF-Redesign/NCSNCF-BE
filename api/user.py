@@ -4,6 +4,7 @@ import hmac
 import jwt
 import threading
 import os
+import re
 
 from flask import Blueprint, request, jsonify, current_app, Response, g
 from flask_restful import Api, Resource
@@ -24,7 +25,6 @@ from api.authorize import token_required
 from model.user import User, meets_password_rule, WeakPasswordError
 from model import account_types
 from model.google_token import verified_google_email
-from model.github import GitHubUser
 
 user_api = Blueprint('user_api', __name__, url_prefix='/api')
 api = Api(user_api)
@@ -67,6 +67,12 @@ def _consume_reset_token(uid, token):
             return False
         _consumed_reset_tokens[token] = exp
         return True
+
+def _valid_uid(uid):
+    # IDs are also used as directory names; disallow path separators and traversal.
+    return (isinstance(uid, str) and 2 <= len(uid) <= 255
+            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+@-]*", uid) is not None
+            and ".." not in uid)
 
 def _staff_caller():
     probe = token_required(account_types.staff_roles())(lambda: g.current_user)
@@ -111,15 +117,13 @@ class _CRUD(Resource):
             return {'message': 'Name is missing, or is less than 2 characters'}, 400
         
         uid = body.get('uid')
-        if uid is None or len(uid) < 2:
-            return {'message': 'User ID is missing, or is less than 2 characters'}, 400
-        
+        if not _valid_uid(uid):
+            return {'message': 'Invalid User ID; use a username or email address'}, 400
+        if User.query.filter_by(_uid=uid).first():
+            return {'message': 'User ID already exists'}, 409
+
         staff = _staff_caller()
-        if staff is None:
-            _, status = GitHubUser().get(uid)
-            if status != 200:
-                return {'message': f'User ID {uid} not a valid GitHub account'}, 404
-        
+
         account_type = account_types.get(body.get('accountType'))
         role = account_type['role']
         domains = account_type['google_verified_domains']
@@ -154,7 +158,7 @@ class _CRUD(Resource):
             if not user:
                 db_user = User.query.filter_by(_uid=uid).first()
                 if db_user:
-                    return jsonify(_without_password(db_user.read())) 
+                    return {'message': 'User ID already exists'}, 409 
                 else:
                     return {'message': f'Processed {name}, either a format error or User ID duplicate'}, 400
             
@@ -162,7 +166,7 @@ class _CRUD(Resource):
                 user.activate()
                 
             if staff is not None:
-                current_app.logger.info("AUDIT signup uid=%r created by staff uid=%r without a GitHub check", user.uid, staff.uid)
+                current_app.logger.info("AUDIT signup uid=%r created by staff uid=%r using NCSNCF signup", user.uid, staff.uid)
                 
             return jsonify(_without_password(user.read()))
         except Exception as e:
@@ -225,11 +229,13 @@ class _CRUD(Resource):
         else:
             user = current_user
             
-        if body.get('uid') and body.get('uid') != user._uid:
-            _, status = GitHubUser().get(body.get('uid'))
-            if status != 200:
-                return {'message': f'User ID {body.get("uid")} not a valid GitHub account'}, 404
-                
+        if 'uid' in body and body['uid'] != user._uid:
+            new_uid = body['uid']
+            if not _valid_uid(new_uid):
+                return {'message': 'Invalid User ID; use a username or email address'}, 400
+            if User.query.filter_by(_uid=new_uid).first():
+                return {'message': 'User ID already exists'}, 409
+
         user.update(body)
         return jsonify(_without_password(user.read()))
 
