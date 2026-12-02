@@ -120,10 +120,31 @@ app.register_blueprint(milestones_api)
 app.register_blueprint(page_content_api)
 
 # Jokes file initialization & Table creation
+# Jokes file initialization & Table creation
 with app.app_context():
-    db.create_all()
-    # Ensure existing SQLite events tables have thumbnail columns
     inspector = inspect(db.engine)
+    table_names = inspector.get_table_names()
+
+    # Migrate old page_content schema (hero_title, org_subtitle, hero_desc) to sections_json
+    if 'page_content' in table_names:
+        existing_pc_cols = {col['name'] for col in inspector.get_columns('page_content')}
+        if 'sections_json' not in existing_pc_cols:
+            old_rows = db.session.execute(text('SELECT * FROM page_content')).mappings().all()
+            db.session.execute(text('DROP TABLE page_content'))
+            db.session.commit()
+            db.create_all()
+
+            for row in old_rows:
+                migrated = {
+                    k: v for k, v in dict(row).items()
+                    if k not in ('id', 'page_key') and v is not None
+                }
+                db.session.add(PageContent(page_key=row['page_key'], sections=migrated))
+            db.session.commit()
+
+    db.create_all()
+
+    # Ensure existing SQLite events tables have thumbnail columns
     if 'events' in inspector.get_table_names():
         existing_cols = {col['name'] for col in inspector.get_columns('events')}
         if 'media_id' not in existing_cols:
@@ -131,6 +152,7 @@ with app.app_context():
         if 'image_url' not in existing_cols:
             db.session.execute(text('ALTER TABLE events ADD COLUMN image_url VARCHAR(512)'))
         db.session.commit()
+
     initJokes()
 
 # Tell Flask-Login the view function name of your login route
