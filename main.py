@@ -44,6 +44,7 @@ from api.media_hub import media_hub_api
 from api.survey import survey_api # Import your survey blueprint
 from api.media import media_api
 from api.milestones import milestones_api
+from api.page_content import page_content_api
 
 # database Initialization functions
 from model.user import User, initUsers
@@ -68,6 +69,7 @@ from model.event_registration import (
 )
 from model.media import Media
 from model.milestones import Milestones, initMilestones
+from model.page_content import PageContent, initPageContent
 
 # server only Views
 
@@ -115,23 +117,7 @@ app.register_blueprint(resources_api)
 app.register_blueprint(media_hub_api)
 app.register_blueprint(media_api)
 app.register_blueprint(milestones_api)
-
-# Database Models for Storing Editable Page Content (Defined before db.create_all())
-class PageContent(db.Model):
-    __tablename__ = 'page_content'
-    id = db.Column(db.Integer, primary_key=True)
-    page_key = db.Column(db.String(50), unique=True, nullable=False) # e.g., 'home'
-    hero_title = db.Column(db.String(200), nullable=True)
-    org_subtitle = db.Column(db.String(200), nullable=True)
-    hero_desc = db.Column(db.Text, nullable=True)
-
-    def read(self):
-        return {
-            "page_key": self.page_key,
-            "hero_title": self.hero_title,
-            "org_subtitle": self.org_subtitle,
-            "hero_desc": self.hero_desc
-        }
+app.register_blueprint(page_content_api)
 
 # Jokes file initialization & Table creation
 with app.app_context():
