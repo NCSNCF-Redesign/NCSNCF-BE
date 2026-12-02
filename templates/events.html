@@ -4,6 +4,19 @@
 {% block body %}
 <div class="container my-5" style="position: relative; z-index: 2;">
   <div class="p-4 p-md-5 rounded-4 shadow-lg bg-white text-dark">
+    <section class="border rounded-3 p-3 p-md-4 mb-5" aria-labelledby="rsvpAnalyticsHeading">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h2 id="rsvpAnalyticsHeading" class="h4 fw-bold mb-0">Event &amp; RSVP Analytics</h2>
+        <button type="button" id="refreshRsvpAnalytics" class="btn btn-outline-primary btn-sm">Refresh Analytics</button>
+      </div>
+      <div id="rsvpAnalytics" class="row g-3"></div>
+      <p class="small text-muted mt-2">Confirmed people count adults and children across events, not unique individuals. Average includes all events.</p>
+      <hr>
+      <h3 class="h5 fw-bold">Event Popularity</h3>
+      <div id="rsvpPopularity"></div>
+      <p id="rsvpLastUpdated" class="small text-muted mt-3 mb-0" role="status">Loading analytics...</p>
+    </section>
+
     <h2 class="mb-4 fw-bold">Create New Event</h2>
 
     {% if error %}
@@ -696,6 +709,79 @@
     }
   });
   update();
+})();
+</script>
+<script>
+(() => {
+  const metrics = {
+    total_events: 'Total Events', upcoming_events: 'Upcoming Events',
+    confirmed_people: 'Confirmed People', total_registrations: 'Total RSVP Records',
+    average_people: 'Average People / Event', waitlisted_people: 'Waitlisted People',
+    cancelled_registrations: 'Cancelled RSVPs', adults: 'Confirmed Adults',
+    children: 'Confirmed Children', enabled_events: 'RSVP Enabled Events',
+    open_events: 'Registration Open', cancellation_rate: 'Cancellation Rate'
+  };
+  const container = document.getElementById('rsvpAnalytics');
+  const popularity = document.getElementById('rsvpPopularity');
+  const status = document.getElementById('rsvpLastUpdated');
+  const refresh = document.getElementById('refreshRsvpAnalytics');
+  const endpoint = {{ url_for('event_registration_api.dashboard_events') | tojson }};
+  const formatTime = value => new Date(value).toLocaleString('en-US', {
+    timeZone: 'America/Los_Angeles', timeZoneName: 'short'
+  });
+  let loading = false;
+  let lastSync = null;
+  async function loadAnalytics() {
+    if (loading) return;
+    loading = true;
+    refresh.disabled = true;
+    try {
+      const response = await fetch(endpoint, {credentials: 'same-origin', cache: 'no-store'});
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      if (!data.summary || !Array.isArray(data.events)) throw new Error('Analytics API update required');
+      const today = new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(new Date());
+      const part = type => today.find(p => p.type === type).value;
+      const date = `${part('year')}-${part('month')}-${part('day')}`;
+      const summary = {...data.summary, upcoming_events: data.events.filter(e => e.date >= date).length, open_events: data.events.filter(e => e.open).length};
+      const cards = document.createDocumentFragment();
+      Object.entries(metrics).forEach(([key, label]) => {
+        const col = document.createElement('div');
+        col.className = 'col-6 col-md-4 col-lg-3';
+        const card = document.createElement('div');
+        card.className = 'border rounded p-3 h-100 bg-light';
+        const heading = document.createElement('div');
+        heading.className = 'small text-muted';
+        heading.textContent = label;
+        const value = document.createElement('div');
+        value.className = 'fs-3 fw-bold';
+        value.textContent = summary[key] == null ? '—' : `${summary[key]}${key === 'cancellation_rate' ? '%' : ''}`;
+        card.append(heading, value); col.append(card); cards.append(col);
+      });
+      const chart = document.createDocumentFragment();
+      const events = [...data.events].sort((a,b) => b.confirmed - a.confirmed || a.date.localeCompare(b.date));
+      const max = Math.max(1, ...events.map(e => e.confirmed));
+      if (!events.length) chart.append(document.createTextNode('No events available.'));
+      events.forEach(event => {
+        const row = document.createElement('div'); row.className = 'mb-3';
+        const label = document.createElement('div'); label.className = 'small mb-1';
+        label.textContent = `${event.title} (${event.date}) — ${event.confirmed} people`;
+        const track = document.createElement('div'); track.className = 'progress'; track.style.height = '10px';
+        const bar = document.createElement('div'); bar.className = 'progress-bar';
+        bar.style.width = `${event.confirmed / max * 100}%`;
+        track.append(bar); row.append(label, track); chart.append(row);
+      });
+      container.replaceChildren(cards); popularity.replaceChildren(chart);
+      lastSync = formatTime(summary.last_updated);
+      status.textContent = `Last synchronized: ${lastSync} | Latest RSVP record: ${summary.latest_registration ? formatTime(summary.latest_registration) : 'None yet'} | Refreshes every 15 seconds`;
+    } catch (error) {
+      status.textContent = `Analytics refresh failed. ${lastSync ? 'Showing data from ' + lastSync : 'No analytics loaded.'}`;
+      console.error('RSVP analytics:', error);
+    } finally { loading = false; refresh.disabled = false; }
+  }
+  refresh.addEventListener('click', loadAnalytics);
+  loadAnalytics();
+  setInterval(loadAnalytics, 15000);
 })();
 </script>
 {% endblock %}

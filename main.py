@@ -409,6 +409,14 @@ def manage_events():
                         image_url=image_url
                     )
                     db.session.add(new_event)
+                    # Enable online RSVP for each new event occurrence.
+                    db.session.flush()
+                    db.session.add(EventRegistrationSettings(
+                        event_id=new_event.id,
+                        enabled=True,
+                        capacity=None,
+                        waitlist_enabled=True
+                    ))
 
                 db.session.commit()
                 return redirect(url_for('manage_events'))

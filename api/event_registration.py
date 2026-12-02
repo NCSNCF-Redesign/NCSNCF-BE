@@ -611,15 +611,51 @@ def dashboard_admin(fn):
 @dashboard_admin
 def dashboard_events():
     rows = []
+    latest_registration = None
     for event in Event.query.order_by(Event.date, Event.id).all():
         settings = db.session.get(EventRegistrationSettings, event.id)
         regs = EventRegistration.query.filter_by(event_id=event.id).all()
-        rows.append(dict(id=event.id, title=event.title, date=event.date,
-            enabled=bool(settings and settings.enabled), open=registration_open(event, settings),
+        confirmed = [r for r in regs if r.status == "confirmed"]
+        waitlisted = [r for r in regs if r.status == "waitlisted"]
+        cancelled = [r for r in regs if r.status == "cancelled"]
+        for r in regs:
+            timestamp = r.created_at
+            if timestamp.tzinfo is None:
+                timestamp = timestamp.replace(tzinfo=timezone.utc)
+            if latest_registration is None or timestamp > latest_registration:
+                latest_registration = timestamp
+        rows.append(dict(
+            id=event.id, title=event.title, date=event.date,
+            enabled=bool(settings and settings.enabled),
+            open=registration_open(event, settings),
             capacity=settings.capacity if settings else None,
-            confirmed=sum(r.total_attendees for r in regs if r.status=='confirmed'),
-            waitlisted=sum(r.total_attendees for r in regs if r.status=='waitlisted')))
-    return jsonify(events=rows)
+            confirmed=sum(r.total_attendees for r in confirmed),
+            waitlisted=sum(r.total_attendees for r in waitlisted),
+            cancelled=len(cancelled), registrations=len(regs),
+            adults=sum(r.adults for r in confirmed),
+            children=sum(r.children for r in confirmed)
+        ))
+    total_events = len(rows)
+    total_people = sum(r["confirmed"] for r in rows)
+    total_registrations = sum(r["registrations"] for r in rows)
+    total_cancelled = sum(r["cancelled"] for r in rows)
+    summary = {
+        "total_events": total_events,
+        "confirmed_people": total_people,
+        "total_registrations": total_registrations,
+        "average_people": round(total_people / total_events, 2) if total_events else 0,
+        "waitlisted_people": sum(r["waitlisted"] for r in rows),
+        "cancelled_registrations": total_cancelled,
+        "adults": sum(r["adults"] for r in rows),
+        "children": sum(r["children"] for r in rows),
+        "enabled_events": sum(r["enabled"] for r in rows),
+        "cancellation_rate": round(total_cancelled / total_registrations * 100, 2) if total_registrations else 0,
+        "latest_registration": latest_registration.isoformat() if latest_registration else None,
+        "last_updated": datetime.now(timezone.utc).isoformat()
+    }
+    response = jsonify(events=rows, summary=summary)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 @event_registration_api.route('/rsvp/dashboard/bulk', methods=['POST'])
 @dashboard_admin
