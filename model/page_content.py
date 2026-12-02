@@ -38,3 +38,20 @@ class PageContent(db.Model):
         self.sections = current
         db.session.commit()
         return self
+
+def initPageContent():
+    if not PageContent.query.filter_by(page_key='home').first():
+        default_home = PageContent(
+            page_key='home',
+            sections={
+                "hero_title": "Bringing People Together",
+                "org_subtitle": "North County Special Needs Community Foundation",
+                "hero_desc": (
+                    "Empowering adults with developmental disabilities in Poway and "
+                    "surrounding communities through heartfelt human connection, "
+                    "social inclusion, lifelong education, and independent housing opportunities."
+                )
+            }
+        )
+        db.session.add(default_home)
+        db.session.commit()
