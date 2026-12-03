@@ -406,18 +406,12 @@
                 </h2>
                 <div id="collapse${index}" class="accordion-collapse collapse ${index === 0 ? "show" : ""}" data-bs-parent="#surveyAccordion">
                   <div class="accordion-body">
-                    <p><strong>Discovery Source:</strong> ${res.discovery_source || "N/A"}</p>
-                    <p><strong>Visit Frequency:</strong> ${res.visit_frequency || "N/A"}</p>
-                    <p><strong>Community Connection:</strong> ${res.community_connection || "N/A"}</p>
-                    <p><strong>Main Reason:</strong> ${res.main_reason || "N/A"}</p>
-                    <p><strong>Location:</strong> ${res.location || "N/A"}</p>
-                    <p><strong>Ease of Use:</strong> ${res.ease_of_use || "N/A"}</p>
-                    <p><strong>Browsing Preference:</strong> ${res.browsing_preference || "N/A"}</p>
-                    <p><strong>Interested Info:</strong> ${Array.isArray(res.interested_info) && res.interested_info.length > 0 ? res.interested_info.join(", ") : "None"}</p>
-                    <p><strong>Find Methods:</strong> ${Array.isArray(res.find_methods) && res.find_methods.length > 0 ? res.find_methods.join(", ") : "None"}</p>
-                    <p><strong>Difficulties:</strong> ${Array.isArray(res.difficulties) && res.difficulties.length > 0 ? res.difficulties.join(", ") : "None"}</p>
-                    <p><strong>Useful Features:</strong> ${Array.isArray(res.useful_features) && res.useful_features.length > 0 ? res.useful_features.join(", ") : "None"}</p>
-                    ${res.improvements_feedback ? `<p><strong>Feedback:</strong> ${res.improvements_feedback}</p>` : ""}
+                    <p><strong>1. Community Connection:</strong> ${res.community_connection || "N/A"}</p>
+                    <p><strong>2. Program &amp; Activity Interests:</strong> ${Array.isArray(res.interested_info) && res.interested_info.length > 0 ? res.interested_info.join(", ") : "None"}</p>
+                    <p><strong>3. Best Days &amp; Times:</strong> ${Array.isArray(res.preferred_schedule) && res.preferred_schedule.length > 0 ? res.preferred_schedule.join(", ") : "None"}</p>
+                    <p><strong>4. Barriers to Participation:</strong> ${Array.isArray(res.difficulties) && res.difficulties.length > 0 ? res.difficulties.join(", ") : "None"}</p>
+                    <p><strong>5. Ways to Get Involved:</strong> ${Array.isArray(res.involvement_drivers) && res.involvement_drivers.length > 0 ? res.involvement_drivers.join(", ") : "None"}</p>
+                    ${res.improvements_feedback ? `<p><strong>6. Event / Activity Ideas:</strong> ${res.improvements_feedback}</p>` : ""}
                   </div>
                 </div>
               </div>

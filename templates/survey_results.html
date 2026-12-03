@@ -4,7 +4,7 @@
 <div class="container my-5" style="position: relative; z-index: 2;">
   <div class="p-4 p-md-5 rounded-4 shadow-lg bg-white text-dark">
     <h2 class="mb-2 fw-bold">All NCSNCF Community Survey Responses</h2>
-    <p class="text-muted mb-4">Overview of user submissions collected from the survey.</p>
+    <p class="text-muted mb-4">Overview of community interest and event planning submissions.</p>
 
     <div id="surveyLoading" class="text-center py-4">
       <div class="spinner-border text-primary" role="status">
@@ -21,10 +21,9 @@
             <tr>
               <th>User (UID)</th>
               <th>Submitted At</th>
-              <th>Discovery Source</th>
-              <th>Visit Frequency</th>
-              <th>Main Reason</th>
-              <th>Location</th>
+              <th>Community Connection</th>
+              <th>Program &amp; Activity Interests</th>
+              <th>Best Days &amp; Times</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -55,6 +54,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const errorEl = document.getElementById('surveyError');
     const tbody = document.getElementById('surveyTableBody');
 
+    const formatList = (list) => Array.isArray(list) && list.length ? list.join(', ') : 'None';
+
     try {
         const response = await fetch('/api/profile/ncsncf', {
             method: 'GET',
@@ -84,10 +85,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             <tr>
                 <td><strong>${item.uid || 'Anonymous / Unassigned'}</strong></td>
                 <td>${item.submitted_at ? new Date(item.submitted_at).toLocaleString() : 'N/A'}</td>
-                <td>${item.discovery_source || 'N/A'}</td>
-                <td>${item.visit_frequency || 'N/A'}</td>
-                <td>${item.main_reason || 'N/A'}</td>
-                <td>${item.location || 'N/A'}</td>
+                <td>${item.community_connection || 'N/A'}</td>
+                <td>${formatList(item.interested_info)}</td>
+                <td>${formatList(item.preferred_schedule)}</td>
                 <td>
                     <button class="btn btn-sm btn-info text-white" onclick="viewSurveyDetails(${index})">View Details</button>
                 </td>
@@ -117,30 +117,17 @@ function viewSurveyDetails(index) {
         </div>
         <hr>
         <div class="row g-2">
-            <div class="col-12"><strong>1. Discovery Source:</strong> ${res.discovery_source || 'N/A'}</div>
-            <div class="col-12"><strong>2. Visit Frequency:</strong> ${res.visit_frequency || 'N/A'}</div>
-            <div class="col-12"><strong>3. Interested Info:</strong> ${formatList(res.interested_info)}</div>
-            <div class="col-12"><strong>4. Community Connection:</strong> ${res.community_connection || 'N/A'}</div>
-            <div class="col-12"><strong>5. Main Reason:</strong> ${res.main_reason || 'N/A'}</div>
-            <div class="col-12"><strong>6. Location:</strong> ${res.location || 'N/A'}</div>
-            <div class="col-12"><strong>7. Find Methods:</strong> ${formatList(res.find_methods)}</div>
-            <div class="col-12"><strong>8. Important Info:</strong> ${formatList(res.important_info)}</div>
-            <div class="col-12"><strong>9. Cost Info:</strong> ${formatList(res.cost_info)}</div>
-            <div class="col-12"><strong>10. Difficulties:</strong> ${formatList(res.difficulties)}</div>
-            <div class="col-12"><strong>11. Improvements Feedback:</strong> ${res.improvements_feedback || 'None'}</div>
-            <div class="col-12"><strong>12. Useful Features:</strong> ${formatList(res.useful_features)}</div>
-            <div class="col-12"><strong>13. Browsing Preference:</strong> ${res.browsing_preference || 'N/A'}</div>
-            <div class="col-12"><strong>14. Design Importance:</strong> ${res.design_importance || 'N/A'}</div>
-            <div class="col-12"><strong>15. Ease of Use:</strong> ${res.ease_of_use || 'N/A'}</div>
-            <div class="col-12"><strong>16. Accessibility Features:</strong> ${formatList(res.accessibility_features)}</div>
-            <div class="col-12"><strong>17. Learning Preferences:</strong> ${formatList(res.learning_pref)}</div>
-            <div class="col-12"><strong>18. Involvement Drivers:</strong> ${formatList(res.involvement_drivers)}</div>
+            <div class="col-12"><strong>1. Community Connection:</strong> ${res.community_connection || 'N/A'}</div>
+            <div class="col-12"><strong>2. Program &amp; Activity Interests:</strong> ${formatList(res.interested_info)}</div>
+            <div class="col-12"><strong>3. Best Days &amp; Times:</strong> ${formatList(res.preferred_schedule)}</div>
+            <div class="col-12"><strong>4. Barriers to Participation:</strong> ${formatList(res.difficulties)}</div>
+            <div class="col-12"><strong>5. Ways to Get Involved:</strong> ${formatList(res.involvement_drivers)}</div>
+            <div class="col-12"><strong>6. Event / Activity Ideas:</strong> ${res.improvements_feedback || 'None'}</div>
         </div>
     `;
 
     document.getElementById('modalBody').innerHTML = html;
-    const modal = new bootstrap.Modal(document.getElementById('surveyDetailModal'));
-    modal.show();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('surveyDetailModal')).show();
 }
 </script>
 {% endblock %}

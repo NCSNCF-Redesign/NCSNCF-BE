@@ -120,7 +120,6 @@ app.register_blueprint(milestones_api)
 app.register_blueprint(page_content_api)
 
 # Jokes file initialization & Table creation
-# Jokes file initialization & Table creation
 with app.app_context():
     inspector = inspect(db.engine)
     table_names = inspector.get_table_names()
@@ -152,6 +151,13 @@ with app.app_context():
         if 'image_url' not in existing_cols:
             db.session.execute(text('ALTER TABLE events ADD COLUMN image_url VARCHAR(512)'))
         db.session.commit()
+
+    # Ensure existing SQLite ncsncf_surveys tables have preferred_schedule column
+    if 'ncsncf_surveys' in inspector.get_table_names():
+        existing_survey_cols = {col['name'] for col in inspector.get_columns('ncsncf_surveys')}
+        if 'preferred_schedule' not in existing_survey_cols:
+            db.session.execute(text('ALTER TABLE ncsncf_surveys ADD COLUMN preferred_schedule JSON'))
+            db.session.commit()
 
     initJokes()
 
@@ -498,38 +504,6 @@ def manage_media():
     if not current_user.is_admin():
         return abort(403)
     return render_template("media.html")
-
-# API Endpoint to Fetch Home Page Content
-@app.route('/api/page-content/<page_key>', methods=['GET'])
-def get_page_content(page_key):
-    content = PageContent.query.filter_by(page_key=page_key).first()
-    if not content:
-        return jsonify({
-            "hero_title": "Bringing People Together",
-            "org_subtitle": "North County Special Needs Community Foundation",
-            "hero_desc": "Empowering adults with developmental disabilities in Poway and surrounding communities through heartfelt human connection, social inclusion, lifelong education, and independent housing opportunities."
-        }), 200
-    return jsonify(content.read()), 200
-
-# API Endpoint to Save/Update Home Page Content
-@app.route('/api/page-content/<page_key>', methods=['POST', 'PUT'])
-def save_page_content(page_key):
-    data = request.get_json() or {}
-    content = PageContent.query.filter_by(page_key=page_key).first()
-    
-    if not content:
-        content = PageContent(page_key=page_key)
-        db.session.add(content)
-        
-    if "hero_title" in data:
-        content.hero_title = data["hero_title"]
-    if "org_subtitle" in data:
-        content.org_subtitle = data["org_subtitle"]
-    if "hero_desc" in data:
-        content.hero_desc = data["hero_desc"]
-        
-    db.session.commit()
-    return jsonify({"message": "Content saved successfully", "data": content.read()}), 200
 
 # Create an AppGroup for custom commands
 custom_cli = AppGroup('custom', help='Custom commands')
