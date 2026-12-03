@@ -383,6 +383,32 @@ class _Security(Resource):
                 "data": None
             }, 500
 
+    def delete(self):
+        is_production = os.environ.get('IS_PRODUCTION', 'false').lower() == 'true'
+        resp = jsonify({"message": "Signed out successfully"})
+        cookie_name = current_app.config["JWT_TOKEN_NAME"]
+        if is_production:
+            resp.delete_cookie(
+                cookie_name,
+                path='/',
+                samesite='None',
+                domain='.opencodingsociety.com',
+                secure=True,
+            )
+            resp.delete_cookie(
+                cookie_name,
+                path='/',
+                samesite='None',
+                secure=True,
+            )
+        else:
+            resp.delete_cookie(
+                cookie_name,
+                path='/',
+                samesite='Lax',
+            )
+        return resp
+
 class _GradeData(Resource):
     @token_required()
     def get(self):
