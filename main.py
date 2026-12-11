@@ -80,6 +80,9 @@ from datetime import date, datetime, timedelta
 # Load environment variables
 load_dotenv()
 
+# Allow up to 25 MB uploads (including .avif files)
+app.config['MAX_CONTENT_LENGTH'] = 25 * 1024 * 1024
+
 # register URIs for api endpoints
 app.register_blueprint(python_exec_api)
 app.register_blueprint(javascript_exec_api)

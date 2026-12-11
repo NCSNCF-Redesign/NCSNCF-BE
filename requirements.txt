@@ -24,6 +24,8 @@ boto3
 pypdf
 cryptography
 python-docx
+Pillow
+pillow-avif-plugin
 # ---------------------------------------------------------
 # Face Recognition & ML Dependencies
 # ---------------------------------------------------------

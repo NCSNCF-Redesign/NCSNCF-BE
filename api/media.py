@@ -1,26 +1,47 @@
 import os
 import uuid
 from PIL import Image
-from flask import Blueprint, request, jsonify, current_app, url_for
+from flask import Blueprint, request, jsonify, current_app, url_for, send_from_directory
 from flask_login import current_user
 from werkzeug.utils import secure_filename
 from __init__ import db
 from model.media import Media
 
+# Register AVIF plugin for older Pillow versions (< 10.1) if installed
+try:
+    import pillow_avif  # noqa: F401
+except ImportError:
+    pass
+
 media_api = Blueprint('media_api', __name__, url_prefix='/api/media')
 
-ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp', 'gif'}
+MAX_FILE_SIZE_MB = 25
+MAX_FILE_SIZE = MAX_FILE_SIZE_MB * 1024 * 1024
+
+ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp', 'gif', 'avif'}
 MIME_TYPES = {
     'png': 'image/png',
     'jpg': 'image/jpeg',
     'jpeg': 'image/jpeg',
     'webp': 'image/webp',
     'gif': 'image/gif',
+    'avif': 'image/avif',
 }
 
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+
+def get_media_upload_dir():
+    upload_dir = os.path.join(current_app.instance_path, 'media_uploads')
+    os.makedirs(upload_dir, exist_ok=True)
+    return upload_dir
+
+
+@media_api.route('/files/<path:filename>', methods=['GET'])
+def serve_media_file(filename):
+    return send_from_directory(get_media_upload_dir(), filename)
 
 
 @media_api.route('', methods=['GET'])
@@ -42,7 +63,14 @@ def upload_media():
         return jsonify({'error': 'No selected file'}), 400
 
     if not allowed_file(file.filename):
-        return jsonify({'error': 'Only image files (PNG, JPG, WEBP, GIF) are allowed'}), 400
+        return jsonify({'error': 'Only image files (PNG, JPG, WEBP, GIF, AVIF) are allowed'}), 400
+
+    file.stream.seek(0, os.SEEK_END)
+    file_size = file.stream.tell()
+    file.stream.seek(0)
+
+    if file_size > MAX_FILE_SIZE:
+        return jsonify({'error': f'File exceeds maximum allowed size of {MAX_FILE_SIZE_MB} MB'}), 413
 
     ext = file.filename.rsplit('.', 1)[1].lower()
 
@@ -56,17 +84,11 @@ def upload_media():
     except Exception:
         return jsonify({'error': 'Invalid or corrupted image file'}), 400
 
-    file.stream.seek(0, os.SEEK_END)
-    file_size = file.stream.tell()
-    file.stream.seek(0)
-
     safe_original = secure_filename(file.filename)
     unique_name = f"{uuid.uuid4().hex}_{safe_original}"
-    upload_dir = os.path.join(current_app.static_folder, 'uploads')
-    os.makedirs(upload_dir, exist_ok=True)
-    file.save(os.path.join(upload_dir, unique_name))
+    file.save(os.path.join(get_media_upload_dir(), unique_name))
 
-    public_url = url_for('static', filename=f'uploads/{unique_name}', _external=True)
+    public_url = url_for('media_api.serve_media_file', filename=unique_name, _external=True)
 
     media = Media(
         filename=safe_original,
@@ -108,7 +130,7 @@ def delete_media(media_id):
         return jsonify({'error': 'Admin login required'}), 403
 
     media = Media.query.get_or_404(media_id)
-    local_path = os.path.join(current_app.static_folder, 'uploads', os.path.basename(media.url))
+    local_path = os.path.join(get_media_upload_dir(), os.path.basename(media.url))
     if os.path.exists(local_path):
         os.remove(local_path)
 

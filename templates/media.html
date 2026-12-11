@@ -24,8 +24,8 @@
         <div class="card-body">
           <form id="media-upload-form" class="row g-3" enctype="multipart/form-data">
             <div class="col-md-5">
-              <label for="upload-file" class="form-label fw-semibold">Image File (PNG, JPG, WEBP, GIF)</label>
-              <input type="file" class="form-control" id="upload-file" name="file" accept="image/png,image/jpeg,image/webp,image/gif" required>
+              <label for="upload-file" class="form-label fw-semibold">Image File (PNG, JPG, WEBP, GIF, AVIF — Max 25 MB)</label>
+              <input type="file" class="form-control" id="upload-file" name="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,.avif" required>
               <div id="upload-preview-wrap" class="mt-3 d-none">
                 <img id="upload-preview-img" src="" alt="Selected preview" class="img-thumbnail" style="max-height: 180px; object-fit: contain;">
                 <div id="upload-preview-meta" class="small text-muted mt-1"></div>
@@ -74,6 +74,7 @@
               <option value="image/png">PNG (.png)</option>
               <option value="image/webp">WEBP (.webp)</option>
               <option value="image/gif">GIF (.gif)</option>
+              <option value="image/avif">AVIF (.avif)</option>
             </select>
           </div>
 
@@ -164,6 +165,15 @@ document.addEventListener('DOMContentLoaded', () => {
   'use strict';
 
   const API_BASE = '/api/media';
+  const MAX_FILE_SIZE_MB = 25;
+  const MAX_FILE_SIZE = MAX_FILE_SIZE_MB * 1024 * 1024;
+  const ALLOWED_TYPES = new Set([
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'image/gif',
+    'image/avif'
+  ]);
 
   let allMedia = [];
 
@@ -221,14 +231,38 @@ document.addEventListener('DOMContentLoaded', () => {
     return item.dimensions.width * item.dimensions.height;
   }
 
+  function validateSelectedFile(file) {
+    if (!file) return 'Please select an image file.';
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    const isAllowedExt = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif'].includes(ext);
+    if (!ALLOWED_TYPES.has(file.type) && !isAllowedExt) {
+      return 'Only PNG, JPG, WEBP, GIF, and AVIF images are allowed.';
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      return `File exceeds the ${MAX_FILE_SIZE_MB} MB upload limit (${formatBytes(file.size)}).`;
+    }
+    return null;
+  }
+
   // Live preview when choosing a file to upload
   uploadFileInput.addEventListener('change', () => {
     const file = uploadFileInput.files[0];
     if (!file) {
       uploadPreviewWrap.classList.add('d-none');
+      uploadStatusEl.textContent = '';
       return;
     }
 
+    const validationError = validateSelectedFile(file);
+    if (validationError) {
+      uploadStatusEl.className = 'small fw-semibold text-danger';
+      uploadStatusEl.textContent = validationError;
+      uploadFileInput.value = '';
+      uploadPreviewWrap.classList.add('d-none');
+      return;
+    }
+
+    uploadStatusEl.textContent = '';
     const objectUrl = URL.createObjectURL(file);
     uploadPreviewImg.src = objectUrl;
     uploadPreviewImg.onload = () => {
@@ -242,7 +276,12 @@ document.addEventListener('DOMContentLoaded', () => {
   uploadForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const file = uploadFileInput.files[0];
-    if (!file) return;
+    const validationError = validateSelectedFile(file);
+    if (validationError) {
+      uploadStatusEl.className = 'small fw-semibold text-danger';
+      uploadStatusEl.textContent = validationError;
+      return;
+    }
 
     uploadSubmitBtn.disabled = true;
     uploadStatusEl.className = 'small fw-semibold text-primary';
