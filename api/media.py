@@ -15,7 +15,7 @@ except ImportError:
 
 media_api = Blueprint('media_api', __name__, url_prefix='/api/media')
 
-MAX_FILE_SIZE_MB = 25
+MAX_FILE_SIZE_MB = 20
 MAX_FILE_SIZE = MAX_FILE_SIZE_MB * 1024 * 1024
 
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp', 'gif', 'avif'}
