@@ -16,6 +16,8 @@ venv.bak/
 
 # instance data, databases
 instance/volumes/
+instance/backup/
+instance/media_uploads/
 instance/data.json
 instance/data.json.*.bak
 instance/data/jokes.json
