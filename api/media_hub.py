@@ -87,8 +87,10 @@ class MediaHubAPI(Resource):
         source = (body.get('source') or '').strip()
         url = (body.get('url') or '').strip()
         summary = (body.get('summary') or '').strip()
+        transcript = (body.get('transcript') or '').strip()
         thumbnail = (body.get('thumbnail') or '').strip()
         author = (body.get('author') or (getattr(current_user, 'name', None) or 'Tony Rubino')).strip()
+        featured = bool(body.get('featured', False))
 
         if not title or not date_val:
             return {'message': 'Title and date are required.'}, 400
@@ -102,8 +104,10 @@ class MediaHubAPI(Resource):
             'source': source,
             'url': url,
             'summary': summary,
+            'transcript': transcript,
             'thumbnail': thumbnail or 'https://raw.githubusercontent.com/NCSNCF-Redesign/NCSNCF-FE/main/images/NCSNCF.jpg',
-            'author': author
+            'author': author,
+            'featured': featured,
         }
 
         articles.append(new_item)
@@ -134,9 +138,11 @@ class MediaHubAPI(Resource):
         if not target:
             return {'message': f'Article with id {item_id} not found.'}, 404
 
-        for field in ('title', 'date', 'category', 'source', 'url', 'summary', 'thumbnail', 'author'):
+        for field in ('title', 'date', 'category', 'source', 'url', 'summary', 'transcript', 'thumbnail', 'author'):
             if field in body and body[field] is not None:
                 target[field] = str(body[field]).strip()
+        if 'featured' in body and body['featured'] is not None:
+            target['featured'] = bool(body['featured'])
 
         save_media_articles(articles)
         return jsonify({'message': 'Article updated successfully', 'article': target, 'articles': articles}), 200

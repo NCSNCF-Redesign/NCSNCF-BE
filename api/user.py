@@ -2,13 +2,18 @@ import base64
 import hashlib
 import hmac
 import jwt
+import secrets
+import smtplib
 import threading
 import os
 import re
+from email.message import EmailMessage
+from urllib.parse import urlencode
 
 from flask import Blueprint, request, jsonify, current_app, Response, g
 from flask_restful import Api, Resource
 from datetime import datetime, timedelta
+from sqlalchemy import func
 
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -31,6 +36,108 @@ api = Api(user_api)
 
 _consumed_reset_tokens = {}
 _consumed_reset_tokens_lock = threading.Lock()
+
+# Single-use passwordless magic-link tokens (WCAG 2.2 3.3.9 Accessible Authentication - Enhanced AAA)
+_magic_login_tokens = {}
+_magic_login_tokens_lock = threading.Lock()
+MAGIC_LINK_TTL_SECONDS = 900  # 15 minutes
+
+
+def _issue_auth_response(user):
+    """Build the standard JWT cookie auth response shared by password and magic-link sign-in."""
+    token = jwt.encode(
+        {
+            "_uid": user._uid,
+            "token_version": user.token_version,
+            "exp": datetime.utcnow() + timedelta(seconds=current_app.config["JWT_TOKEN_MAX_AGE"]),
+        },
+        current_app.config["SECRET_KEY"],
+        algorithm="HS256"
+    )
+    is_production = os.environ.get('IS_PRODUCTION', 'false').lower() == 'true'
+    state = user.verification_state
+    response_data = {
+        "message": f"Authentication for {user._uid} successful",
+        "user": {
+            "uid": user._uid,
+            "name": user.name,
+            "role": user.role,
+            "class": user._class if getattr(user, '_class', None) is not None else [],
+            "active": user.active,
+            "verification_state": state,
+            "verification_required": state == "active_verification_required",
+            "verified_by_google": bool(account_types.google_domains(user.role))
+        }
+    }
+    resp = jsonify(response_data)
+    if is_production:
+        resp.set_cookie(
+            current_app.config["JWT_TOKEN_NAME"],
+            token,
+            max_age=current_app.config["JWT_TOKEN_MAX_AGE"],
+            secure=True,
+            httponly=True,
+            path='/',
+            samesite='None',
+            domain='.opencodingsociety.com'
+        )
+    else:
+        resp.set_cookie(
+            current_app.config["JWT_TOKEN_NAME"],
+            token,
+            max_age=current_app.config["JWT_TOKEN_MAX_AGE"],
+            secure=False,
+            httponly=True,
+            path='/',
+            samesite='Lax'
+        )
+    return resp
+
+
+def _resolve_magic_link_base():
+    """Return a validated frontend origin for magic-link URLs."""
+    from __init__ import allowed_origins
+    origin = (request.headers.get('Origin') or '').strip().rstrip('/')
+    if origin:
+        for allowed in allowed_origins:
+            if allowed == origin:
+                return origin
+            if allowed.startswith('https://.*') and re.fullmatch(allowed, origin):
+                return origin
+    return (os.environ.get('FRONTEND_URL') or 'https://ncsncf-redesign.github.io').rstrip('/')
+
+
+def _send_magic_link_email(to_email, display_name, magic_url):
+    """Send a one-click sign-in email if SMTP env vars are configured. Returns True if sent."""
+    smtp_host = (os.environ.get('SMTP_HOST') or '').strip()
+    smtp_user = (os.environ.get('SMTP_USER') or '').strip()
+    smtp_password = (os.environ.get('SMTP_PASSWORD') or '').strip()
+    if not (smtp_host and smtp_user and smtp_password):
+        return False
+
+    smtp_port = int(os.environ.get('SMTP_PORT') or 587)
+    smtp_from = (os.environ.get('SMTP_FROM') or smtp_user).strip()
+    msg = EmailMessage()
+    msg['Subject'] = 'Your One-Click Sign-In Link — North County Special Needs Community Foundation'
+    msg['From'] = smtp_from
+    msg['To'] = to_email
+    msg.set_content(
+        f"Hello {display_name or 'Community Member'},\n\n"
+        f"Select the link below to sign in to your NCSNCF account without entering a password:\n\n"
+        f"{magic_url}\n\n"
+        f"This link works one time and expires in 15 minutes. "
+        f"If you did not request this sign-in link, you can safely ignore this email.\n"
+    )
+    if smtp_port == 465:
+        with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=15) as server:
+            server.login(smtp_user, smtp_password)
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
+            server.starttls()
+            server.login(smtp_user, smtp_password)
+            server.send_message(msg)
+    return True
 
 def _verify_reset_token(uid, token):
     if not uid or not token:
@@ -324,53 +431,7 @@ class _Security(Resource):
                 
             if user:
                 try:
-                    token = jwt.encode(
-                        {
-                            "_uid": user._uid,
-                            "token_version": user.token_version,
-                            "exp": datetime.utcnow() + timedelta(seconds=current_app.config["JWT_TOKEN_MAX_AGE"]),
-                        },
-                        current_app.config["SECRET_KEY"],
-                        algorithm="HS256"
-                    )
-                    is_production = os.environ.get('IS_PRODUCTION', 'false').lower() == 'true'
-                    state = user.verification_state
-                    response_data = {
-                        "message": f"Authentication for {user._uid} successful",
-                        "user": {
-                            "uid": user._uid,
-                            "name": user.name,
-                            "role": user.role,
-                            "class": user._class if getattr(user, '_class', None) is not None else [],
-                            "active": user.active,
-                            "verification_state": state,
-                            "verification_required": state == "active_verification_required",
-                            "verified_by_google": bool(account_types.google_domains(user.role))
-                        }
-                    }
-                    resp = jsonify(response_data)
-                    if is_production:
-                        resp.set_cookie(
-                            current_app.config["JWT_TOKEN_NAME"],
-                            token,
-                            max_age=current_app.config["JWT_TOKEN_MAX_AGE"],
-                            secure=True,
-                            httponly=True,
-                            path='/',
-                            samesite='None',
-                            domain='.opencodingsociety.com'
-                        )
-                    else:
-                        resp.set_cookie(
-                            current_app.config["JWT_TOKEN_NAME"],
-                            token,
-                            max_age=current_app.config["JWT_TOKEN_MAX_AGE"],
-                            secure=False,
-                            httponly=True, 
-                            path='/',
-                            samesite='Lax'
-                        )
-                    return resp
+                    return _issue_auth_response(user)
                 except Exception as e:
                     return {
                         "error": "Something went wrong",
@@ -759,6 +820,105 @@ class _Preferences(Resource):
         return jsonify({'preferences': user.preferences})
 
 
+class _MagicLinkRequest(Resource):
+    """Issue a one-time passwordless sign-in link (WCAG 2.2 3.3.9 AAA)."""
+    method_decorators = [limiter.limit("5 per 15 minutes")]
+
+    def post(self):
+        body = request.get_json(silent=True) or {}
+        identifier = (body.get('identifier') or body.get('email') or body.get('uid') or '').strip()
+        if not identifier:
+            return {'message': 'Please enter your email address or username.'}, 400
+
+        redirect_path = (body.get('redirect') or '').strip()
+        if not (redirect_path.startswith('/') and not redirect_path.startswith('//')):
+            redirect_path = ''
+
+        user = (
+            User.query.filter_by(_uid=identifier).first()
+            or User.query.filter(func.lower(User._email) == identifier.lower()).first()
+        )
+
+        generic_msg = 'If an account matches that email or username, a one-click sign-in link has been prepared.'
+        is_production = os.environ.get('IS_PRODUCTION', 'false').lower() == 'true'
+
+        if not user:
+            return {'message': generic_msg}, 200
+
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(raw_token.encode('utf-8')).hexdigest()
+        now = datetime.utcnow().timestamp()
+
+        with _magic_login_tokens_lock:
+            for stored_hash, entry in list(_magic_login_tokens.items()):
+                if entry['exp'] <= now:
+                    del _magic_login_tokens[stored_hash]
+            _magic_login_tokens[token_hash] = {
+                'uid': user._uid,
+                'exp': now + MAGIC_LINK_TTL_SECONDS,
+            }
+
+        base_url = _resolve_magic_link_base()
+        login_path = (body.get('loginPath') or '/login').strip()
+        if not (login_path.startswith('/') and not login_path.startswith('//')):
+            login_path = '/login'
+        params = {'magic_token': raw_token}
+        if redirect_path:
+            params['redirect'] = redirect_path
+        magic_url = f"{base_url}{login_path}?{urlencode(params)}"
+
+        sent_via_email = False
+        user_email = (getattr(user, '_email', '') or '').strip()
+        if user_email and '@' in user_email:
+            try:
+                sent_via_email = _send_magic_link_email(user_email, user.name, magic_url)
+            except Exception:
+                current_app.logger.exception('Could not send magic-link email')
+                sent_via_email = False
+
+        if sent_via_email:
+            return {'message': generic_msg, 'delivery': 'email'}, 200
+
+        current_app.logger.info('Passwordless magic link generated for %s: %s', user._uid, magic_url)
+        if not is_production:
+            return {
+                'message': 'SMTP email is not configured locally. Use the one-click sign-in link below to test passwordless sign-in.',
+                'delivery': 'dev',
+                'dev_magic_link': magic_url,
+            }, 200
+
+        return {'message': generic_msg, 'delivery': 'pending'}, 200
+
+
+class _MagicLinkVerify(Resource):
+    """Consume a one-time magic-link token and establish a normal JWT session cookie."""
+    method_decorators = [limiter.limit("10 per 15 minutes")]
+
+    def post(self):
+        body = request.get_json(silent=True) or {}
+        raw_token = (body.get('token') or '').strip()
+        if not raw_token:
+            return {'message': 'Sign-in link token is missing.'}, 400
+
+        token_hash = hashlib.sha256(raw_token.encode('utf-8')).hexdigest()
+        now = datetime.utcnow().timestamp()
+
+        with _magic_login_tokens_lock:
+            for stored_hash, entry in list(_magic_login_tokens.items()):
+                if entry['exp'] <= now:
+                    del _magic_login_tokens[stored_hash]
+            record = _magic_login_tokens.pop(token_hash, None)
+
+        if not record or record['exp'] <= now:
+            return {'message': 'This sign-in link has expired or has already been used. Please request a new link.'}, 401
+
+        user = User.query.filter_by(_uid=record['uid']).first()
+        if not user:
+            return {'message': 'Account could not be found.'}, 404
+
+        return _issue_auth_response(user)
+
+
 # building RESTapi endpoint
 api.add_resource(_ID, '/id')
 api.add_resource(_BULK, '/users')
@@ -766,6 +926,8 @@ api.add_resource(_CRUD, '/user')
 api.add_resource(_GuestCRUD, '/user/guest')
 api.add_resource(_Section, '/user/section')
 api.add_resource(_Security, '/authenticate')
+api.add_resource(_MagicLinkRequest, '/auth/magic-link/request')
+api.add_resource(_MagicLinkVerify, '/auth/magic-link/verify')
 api.add_resource(_GradeData, '/grade_data')
 api.add_resource(_APExam, '/apexam')
 api.add_resource(_School, '/school')
