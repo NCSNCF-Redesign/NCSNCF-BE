@@ -33,5 +33,6 @@ pillow-avif-plugin
 # onnxruntime
 # opencv-python
 tzdata  # zoneinfo data for the bell schedule on slim images
-Flask-Limiterbeautifulsoup4==4.15.0
+Flask-Limiter
+beautifulsoup4==4.15.0
 requests==2.34.2
