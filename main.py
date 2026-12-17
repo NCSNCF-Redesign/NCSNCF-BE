@@ -45,6 +45,7 @@ from api.survey import survey_api # Import your survey blueprint
 from api.media import media_api
 from api.milestones import milestones_api
 from api.page_content import page_content_api
+from api.vector_search import vector_search_api, SearchVector
 
 # database Initialization functions
 from model.user import User, initUsers
@@ -122,6 +123,7 @@ app.register_blueprint(media_hub_api)
 app.register_blueprint(media_api)
 app.register_blueprint(milestones_api)
 app.register_blueprint(page_content_api)
+app.register_blueprint(vector_search_api)
 
 # Jokes file initialization & Table creation
 with app.app_context():

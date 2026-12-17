@@ -1,7 +1,9 @@
 from flask import Blueprint, request, jsonify
+from api.authorize import token_required
 from model.milestones import Milestones
 
 milestones_api = Blueprint('milestones_api', __name__, url_prefix='/api/milestones')
+
 
 @milestones_api.route('', methods=['GET'])
 @milestones_api.route('/', methods=['GET'])
@@ -18,6 +20,7 @@ def get_milestone(milestone_id):
 
 @milestones_api.route('', methods=['POST'])
 @milestones_api.route('/', methods=['POST'])
+@token_required(roles=['Admin', 'Teacher'])
 def create_milestone():
     data = request.get_json() or {}
     img_url = (data.get('image_url') or '').strip()
@@ -40,6 +43,7 @@ def create_milestone():
 
 
 @milestones_api.route('/<int:milestone_id>', methods=['PUT'])
+@token_required(roles=['Admin', 'Teacher'])
 def update_milestone(milestone_id):
     milestone = Milestones.query.get_or_404(milestone_id)
     data = request.get_json() or {}
@@ -48,6 +52,7 @@ def update_milestone(milestone_id):
 
 
 @milestones_api.route('/<int:milestone_id>', methods=['DELETE'])
+@token_required(roles=['Admin', 'Teacher'])
 def delete_milestone(milestone_id):
     milestone = Milestones.query.get_or_404(milestone_id)
     milestone.delete()

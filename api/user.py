@@ -27,7 +27,7 @@ limiter = Limiter(
 )
 
 from api.authorize import token_required
-from model.user import User, meets_password_rule, WeakPasswordError
+from model.user import User, meets_password_rule, WeakPasswordError, PASSWORD_RULE
 from model import account_types
 from model.google_token import verified_google_email
 
@@ -201,7 +201,8 @@ class _ID(Resource):
         user_data['is_teacher'] = current_user.is_teacher()
         return jsonify(user_data)
 
-class _BULK(Resource): 
+class _BULK(Resource):
+    @token_required(account_types.admin_role())
     def post(self):
         users = request.get_json()
         if not isinstance(users, list):
@@ -216,39 +217,55 @@ class _BULK(Resource):
                 continue
         return jsonify(results)
 
-class _CRUD(Resource): 
-    def post(self): 
-        body = request.get_json()
-        name = body.get('name')
-        if name is None or len(name) < 2:
+class _CRUD(Resource):
+    @limiter.limit("5 per 15 minutes; 15 per day")
+    def post(self):
+        body = request.get_json(silent=True) or {}
+
+        # Silent honeypot rejection for automated spam bots
+        if str(body.get('website') or '').strip():
+            return {'message': 'Invalid signup request.'}, 400
+
+        name = str(body.get('name') or '').strip()
+        if len(name) < 2:
             return {'message': 'Name is missing, or is less than 2 characters'}, 400
-        
-        uid = body.get('uid')
+
+        uid = str(body.get('uid') or '').strip()
         if not _valid_uid(uid):
-            return {'message': 'Invalid User ID; use a username or email address'}, 400
+            return {'message': 'Invalid User ID; use letters, numbers, or an email address (2+ characters)'}, 400
         if User.query.filter_by(_uid=uid).first():
-            return {'message': 'User ID already exists'}, 409
+            return {'message': 'That username is already taken. Please choose another one.'}, 409
+
+        email = str(body.get('email') or '').strip()
+        if email and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+            return {'message': 'Please enter a valid email address.'}, 400
 
         staff = _staff_caller()
 
-        account_type = account_types.get(body.get('accountType'))
-        role = account_type['role']
+        # Public signups always receive the standard community User role unless created by staff
+        requested_type = body.get('accountType') if staff is not None else None
+        account_type = account_types.get(requested_type)
+        role = account_type['role'] if staff is not None else 'User'
         domains = account_type['google_verified_domains']
         verified_email = verified_google_email(body.get('idToken'), domains) if domains else False
-        
+
         password = body.get('password')
         if password is not None:
-            user_obj = User(name=name, uid=uid, password=password, role=role)
+            if not meets_password_rule(password):
+                return {'message': PASSWORD_RULE}, 400
+            try:
+                user_obj = User(name=name, uid=uid, password=password, role=role)
+            except WeakPasswordError as e:
+                return {'message': str(e.description or PASSWORD_RULE)}, 400
         else:
             user_obj = User(name=name, uid=uid, role=role)
-            
+
         cleaned_body = {
             'name': name,
             'uid': uid,
-            'password': password,
-            'email': body.get('email')
+            'email': email or '?'
         }
-        
+
         if body.get('sid'):
             cleaned_body['sid'] = body.get('sid')
         if body.get('school'):
@@ -257,26 +274,31 @@ class _CRUD(Resource):
             cleaned_body['class'] = body.get('class')
         if body.get('game_profile') is not None:
             cleaned_body['game_profile'] = body.get('game_profile')
-            
+
         cleaned_body = {k: v for k, v in cleaned_body.items() if v is not None}
-        
+
         try:
-            user = user_obj.create(cleaned_body) 
+            user = user_obj.create(cleaned_body)
             if not user:
                 db_user = User.query.filter_by(_uid=uid).first()
                 if db_user:
-                    return {'message': 'User ID already exists'}, 409 
+                    return {'message': 'That username is already taken. Please choose another one.'}, 409
                 else:
-                    return {'message': f'Processed {name}, either a format error or User ID duplicate'}, 400
-            
-            if verified_email:
+                    return {'message': f'Could not create account for {name}. Please check your details and try again.'}, 400
+
+            # Activate standard community member accounts immediately so new users can sign in
+            if verified_email or role == 'User' or staff is not None:
                 user.activate()
-                
+
             if staff is not None:
                 current_app.logger.info("AUDIT signup uid=%r created by staff uid=%r using NCSNCF signup", user.uid, staff.uid)
-                
+
             return jsonify(_without_password(user.read()))
+        except WeakPasswordError as e:
+            db.session.rollback()
+            return {'message': str(e.description or PASSWORD_RULE)}, 400
         except Exception as e:
+            db.session.rollback()
             return {'message': f'Error creating user: {str(e)}'}, 500
 
     @token_required()

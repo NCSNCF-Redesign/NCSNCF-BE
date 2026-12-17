@@ -1,10 +1,10 @@
 import os
 import uuid
 from PIL import Image
-from flask import Blueprint, request, jsonify, current_app, url_for, send_from_directory
-from flask_login import current_user
+from flask import Blueprint, request, jsonify, current_app, url_for, send_from_directory, g
 from werkzeug.utils import secure_filename
 from __init__ import db
+from api.authorize import token_required
 from model.media import Media
 
 # Register AVIF plugin for older Pillow versions (< 10.1) if installed
@@ -51,10 +51,8 @@ def list_media():
 
 
 @media_api.route('', methods=['POST'])
+@token_required(roles=['Admin', 'Teacher'])
 def upload_media():
-    if not current_user.is_authenticated or not current_user.is_admin():
-        return jsonify({'error': 'Admin login required'}), 403
-
     if 'file' not in request.files:
         return jsonify({'error': 'No file part in request'}), 400
 
@@ -96,7 +94,7 @@ def upload_media():
         alt_text=request.form.get('alt_text', '').strip(),
         caption=request.form.get('caption', '').strip(),
         description=request.form.get('description', '').strip(),
-        uploader_id=current_user.id,
+        uploader_id=g.current_user.id if getattr(g, 'current_user', None) else None,
         file_type=file.mimetype or MIME_TYPES.get(ext, 'image/jpeg'),
         file_size=file_size,
         width=width,
@@ -109,10 +107,8 @@ def upload_media():
 
 
 @media_api.route('/<int:media_id>', methods=['PATCH', 'PUT'])
+@token_required(roles=['Admin', 'Teacher'])
 def update_media(media_id):
-    if not current_user.is_authenticated or not current_user.is_admin():
-        return jsonify({'error': 'Admin login required'}), 403
-
     media = Media.query.get_or_404(media_id)
     data = request.get_json() or {}
 
@@ -125,10 +121,8 @@ def update_media(media_id):
 
 
 @media_api.route('/<int:media_id>', methods=['DELETE'])
+@token_required(roles=['Admin', 'Teacher'])
 def delete_media(media_id):
-    if not current_user.is_authenticated or not current_user.is_admin():
-        return jsonify({'error': 'Admin login required'}), 403
-
     media = Media.query.get_or_404(media_id)
     local_path = os.path.join(get_media_upload_dir(), os.path.basename(media.url))
     if os.path.exists(local_path):
