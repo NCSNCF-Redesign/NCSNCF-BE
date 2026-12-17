@@ -228,6 +228,11 @@
     "description": "",
     "items": [
       {
+        "title": "Villa de Vida Poway",
+        "url": "https://www.villadevida.org/",
+        "description": "54-unit affordable independent living apartment community in Poway for adults with intellectual and developmental disabilities."
+      },
+      {
         "title": "Southern CA Housing Collaborative",
         "url": "https://socalhc.org/",
         "description": "Assists in locating affordable housing for persons with developmental disabilities."
@@ -236,6 +241,28 @@
         "title": "Section 8 HUD Housing",
         "url": "https://www.hud.gov/topics/housing_choice_voucher_program_section_8",
         "description": ""
+      }
+    ]
+  },
+  {
+    "category": "Local Social, Sports & Parent Networks",
+    "description": "Poway and North County San Diego community clubs, athletics, and parent support groups.",
+    "items": [
+      {
+        "title": "Unified Social Club (Poway)",
+        "url": "https://www.unifiedsocialclub.com/",
+        "description": "Free twice-a-month social nights for adults 18+ with special needs at the Mickey Cafagna Community Center in Poway."
+      },
+      {
+        "title": "Poway PASS (Parent Advocates Seeking Solutions)",
+        "url": "https://www.powaypass.com/",
+        "email": "PowayPASS@gmail.com",
+        "description": "Monthly parent support and resource network for families of teens and adults (ages 15+) with developmental disabilities."
+      },
+      {
+        "title": "Special Olympics Southern California — San Diego County",
+        "url": "https://www.sosc.org/",
+        "description": "Year-round inclusive sports training and competition for children and adults with intellectual disabilities, including the Poway Padres."
       }
     ]
   },
@@ -324,6 +351,11 @@
     "description": "",
     "items": [
       {
+        "title": "San Diego Regional Center (SDRC)",
+        "url": "https://www.sdrc.org/",
+        "description": "State-funded nonprofit serving individuals with developmental disabilities and their families across San Diego and Imperial Counties."
+      },
+      {
         "title": "Provider Directory Regional Center Communications Support Toolkit",
         "url": "https://www.dds.ca.gov/initiatives/provider-directory/",
         "description": ""
@@ -398,13 +430,18 @@
     "description": "",
     "items": [
       {
-        "title": "Imperial Valley Transit Access (IVT)",
-        "url": "https://www.ivtransit.com/",
-        "description": ""
+        "title": "North County Transit District (NCTD) — LIFT Paratransit",
+        "url": "https://www.gonctd.com/",
+        "description": "ADA-compliant shared-ride paratransit service for eligible riders across North San Diego County."
       },
       {
         "title": "Metropolitan Transit System (MTS)",
         "url": "https://www.sdmts.com/",
+        "description": ""
+      },
+      {
+        "title": "Imperial Valley Transit Access (IVT)",
+        "url": "https://www.ivtransit.com/",
         "description": ""
       }
     ]

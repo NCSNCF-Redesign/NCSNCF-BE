@@ -1,26 +1,42 @@
 [
   {
-    "id": "evt_101",
-    "title": "Beginner Pottery Workshop",
-    "category": "Arts",
-    "price": 45,
-    "capacity": 15,
-    "date": "2026-10-20"
+    "id": "ncsncf_evt_1",
+    "title": "Poway Padres Special Olympics Softball",
+    "category": "Athletics",
+    "price": 0,
+    "capacity": 40,
+    "date": "Seasonal — Contact Tony for schedule",
+    "location": "Poway & Rancho Bernardo Fields",
+    "description": "Special Olympics adult softball practices and games coached by Tony Rubino for athletes of all ability levels and their families."
   },
   {
-    "id": "evt_102",
-    "title": "Jazz Night & Jam Session",
-    "category": "Music",
-    "price": 20,
-    "capacity": 0,
-    "date": "2026-11-05"
+    "id": "ncsncf_evt_2",
+    "title": "Unified Social Club Nights (Adults 18+)",
+    "category": "Social",
+    "price": 0,
+    "capacity": 100,
+    "date": "Twice Monthly — See unifiedsocialclub.com",
+    "location": "Mickey Cafagna Community Center, 13094 Civic Center Dr, Poway",
+    "description": "Free twice-a-month social nights featuring games, karaoke, crafts, pizza, and making new friends. Family members and caregivers are welcome."
   },
   {
-    "id": "evt_103",
-    "title": "Watercolor Painting",
-    "category": "Arts",
-    "price": 30,
-    "capacity": 8,
-    "date": "2026-11-12"
+    "id": "ncsncf_evt_3",
+    "title": "Poway PASS Monthly Parent Support Meeting",
+    "category": "Education",
+    "price": 0,
+    "capacity": 60,
+    "date": "Monthly — Email PowayPASS@gmail.com",
+    "location": "Poway / Hybrid",
+    "description": "Monthly networking and resource discussions for parents and caregivers of teens and adults (15+) with developmental disabilities."
+  },
+  {
+    "id": "ncsncf_evt_4",
+    "title": "Annual Poway Heroes Softball Game",
+    "category": "Athletics",
+    "price": 0,
+    "capacity": 200,
+    "date": "Annual Fall Tradition — Date TBA",
+    "location": "Poway, CA",
+    "description": "Annual community game bringing together the Poway Padres, Poway Sheriffs, Firefighters, and community leaders—originally started as the Halloween Jack O Smash."
   }
 ]

@@ -47,9 +47,10 @@ def initPageContent():
                 "hero_title": "Bringing People Together",
                 "org_subtitle": "North County Special Needs Community Foundation",
                 "hero_desc": (
-                    "Empowering adults with developmental disabilities in Poway and "
-                    "surrounding communities through heartfelt human connection, "
-                    "social inclusion, lifelong education, and independent housing opportunities."
+                    "For more than 25 years in Poway and North County San Diego, we have been "
+                    "bringing people and families together—making real friendships, building "
+                    "lasting community connections, and opening doors to adult education and "
+                    "independent housing for adults with developmental disabilities."
                 )
             }
         )
