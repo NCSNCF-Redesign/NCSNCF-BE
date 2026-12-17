@@ -1,3 +1,5 @@
+import re
+import uuid
 from datetime import date, timedelta
 from flask import Blueprint, request, jsonify, g
 from flask_restful import Api, Resource
@@ -6,7 +8,14 @@ from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.cluster import KMeans
 from __init__ import db
 from api.authorize import token_required
-from model.survey import NCSNCFSurvey
+from model.survey import (
+    NCSNCFSurvey,
+    SurveyConfig,
+    SurveyQuestion,
+    VALID_QUESTION_TYPES,
+    DEFAULT_SURVEY_TITLE,
+    DEFAULT_SURVEY_QUESTIONS,
+)
 from model.user import User
 from model.calendar import Event
 
@@ -127,6 +136,166 @@ def next_date_for_slot(slot_label):
     return target_date.isoformat(), cfg["start_time"], cfg["end_time"]
 
 
+def ensure_survey_schema():
+    """Ensure SurveyConfig and default SurveyQuestions exist in SQL without wiping user edits."""
+    cfg = SurveyConfig.query.first()
+    if not cfg:
+        cfg = SurveyConfig(title=DEFAULT_SURVEY_TITLE, version=1)
+        db.session.add(cfg)
+    if SurveyQuestion.query.count() == 0:
+        for idx, q in enumerate(DEFAULT_SURVEY_QUESTIONS):
+            row = SurveyQuestion(
+                question_key=q["question_key"],
+                label=q["label"],
+                question_type=q["question_type"],
+                placeholder=q.get("placeholder", ""),
+                hint=q.get("hint", ""),
+                required=bool(q.get("required", False)),
+                display_order=idx,
+                is_active=True,
+            )
+            row.options = q.get("options", [])
+            db.session.add(row)
+    db.session.commit()
+    return cfg
+
+
+def _coerce_to_string(val):
+    if val is None:
+        return ""
+    if isinstance(val, list):
+        return ", ".join(str(v).strip() for v in val if str(v).strip())
+    return str(val).strip()
+
+
+def _coerce_to_list(val):
+    if val is None:
+        return []
+    if isinstance(val, list):
+        return [str(v).strip() for v in val if str(v).strip()]
+    text = str(val).strip()
+    return [text] if text else []
+
+
+def _is_answered(val):
+    if isinstance(val, list):
+        return any(str(v).strip() for v in val)
+    return bool(str(val or "").strip())
+
+
+class NCSNCFSurveySchemaAPI(Resource):
+    def get(self):
+        cfg = ensure_survey_schema()
+        questions = (
+            SurveyQuestion.query
+            .filter_by(is_active=True)
+            .order_by(SurveyQuestion.display_order.asc(), SurveyQuestion.id.asc())
+            .all()
+        )
+        return jsonify({
+            "title": cfg.title,
+            "version": cfg.version,
+            "questions": [q.read() for q in questions],
+        })
+
+    @token_required(roles=["Admin", "Teacher"])
+    def put(self):
+        return self._save_schema()
+
+    @token_required(roles=["Admin", "Teacher"])
+    def post(self):
+        return self._save_schema()
+
+    def _save_schema(self):
+        body = request.get_json(silent=True) or {}
+        raw_questions = body.get("questions")
+        if not isinstance(raw_questions, list) or len(raw_questions) == 0:
+            return {"message": "At least one survey question is required."}, 400
+
+        cfg = ensure_survey_schema()
+        new_title = str(body.get("title") or cfg.title or DEFAULT_SURVEY_TITLE).strip()
+        if new_title:
+            cfg.title = new_title[:255]
+        cfg.version = (cfg.version or 1) + 1
+
+        existing_by_key = {q.question_key: q for q in SurveyQuestion.query.all()}
+        active_keys = set()
+
+        for idx, raw_q in enumerate(raw_questions):
+            if not isinstance(raw_q, dict):
+                continue
+            label = str(raw_q.get("label") or "").strip()
+            if not label:
+                return {"message": f"Question {idx + 1} must have text."}, 400
+
+            q_type = str(raw_q.get("question_type") or "short_answer").strip().lower()
+            if q_type not in VALID_QUESTION_TYPES:
+                return {"message": f"Unsupported question type '{q_type}' on question {idx + 1}."}, 400
+
+            raw_key = str(raw_q.get("question_key") or "").strip()
+            clean_key = re.sub(r"[^a-zA-Z0-9_]+", "_", raw_key).strip("_")[:64]
+            if not clean_key or clean_key in active_keys:
+                clean_key = f"q_{uuid.uuid4().hex[:10]}"
+            active_keys.add(clean_key)
+
+            raw_opts = raw_q.get("options") if isinstance(raw_q.get("options"), list) else []
+            options = [str(o).strip() for o in raw_opts if str(o).strip()]
+            if q_type in ("dropdown", "checkbox", "multiple_choice") and len(options) == 0:
+                return {"message": f"Question {idx + 1} requires at least one option."}, 400
+
+            placeholder = str(raw_q.get("placeholder") or "").strip()[:255]
+            hint = str(raw_q.get("hint") or "").strip()[:255]
+            required = bool(raw_q.get("required", False))
+
+            row = existing_by_key.get(clean_key)
+            if row:
+                row.label = label
+                row.question_type = q_type
+                row.options = options
+                row.placeholder = placeholder
+                row.hint = hint
+                row.required = required
+                row.display_order = idx
+                row.is_active = True
+            else:
+                row = SurveyQuestion(
+                    question_key=clean_key,
+                    label=label,
+                    question_type=q_type,
+                    placeholder=placeholder,
+                    hint=hint,
+                    required=required,
+                    display_order=idx,
+                    is_active=True,
+                )
+                row.options = options
+                db.session.add(row)
+
+        # Soft-delete removed questions so historical SQL submissions never lose question context
+        for key, row in existing_by_key.items():
+            if key not in active_keys:
+                row.is_active = False
+
+        try:
+            db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            return {"message": f"Database error saving survey schema: {str(e)}"}, 500
+
+        saved_questions = (
+            SurveyQuestion.query
+            .filter_by(is_active=True)
+            .order_by(SurveyQuestion.display_order.asc(), SurveyQuestion.id.asc())
+            .all()
+        )
+        return jsonify({
+            "message": "Survey schema saved successfully.",
+            "title": cfg.title,
+            "version": cfg.version,
+            "questions": [q.read() for q in saved_questions],
+        })
+
+
 class NCSNCFSurveyAPI(Resource):
     @token_required()
     def post(self):
@@ -138,31 +307,114 @@ class NCSNCFSurveyAPI(Resource):
         if not body:
             return {"message": "No input data provided"}, 400
 
-        if not body.get('community_connection'):
-            return {"message": "Missing required field: community_connection"}, 400
+        cfg = ensure_survey_schema()
+        active_questions = (
+            SurveyQuestion.query
+            .filter_by(is_active=True)
+            .order_by(SurveyQuestion.display_order.asc(), SurveyQuestion.id.asc())
+            .all()
+        )
 
-        interested_info = body.get('interested_info', [])
-        if not interested_info:
-            return {"message": "Please select at least one program or activity interest"}, 400
+        # Accept both new flexible payload (`answers`) and legacy flat keys
+        raw_answers_input = body.get('answers')
+        answers_by_key = {}
 
-        preferred_schedule = body.get('preferred_schedule', [])
-        difficulties = body.get('difficulties', [])
-        involvement_drivers = body.get('involvement_drivers', [])
-        improvements_feedback = body.get('improvements_feedback', '')
+        if isinstance(raw_answers_input, dict):
+            answers_by_key.update(raw_answers_input)
+        elif isinstance(raw_answers_input, list):
+            for entry in raw_answers_input:
+                if isinstance(entry, dict) and entry.get('question_key'):
+                    answers_by_key[str(entry['question_key'])] = entry.get('value')
+
+        legacy_keys = (
+            'community_connection',
+            'interested_info',
+            'preferred_schedule',
+            'difficulties',
+            'involvement_drivers',
+            'improvements_feedback',
+        )
+        for lk in legacy_keys:
+            if lk not in answers_by_key and lk in body:
+                answers_by_key[lk] = body.get(lk)
+
+        # Validate dynamically against active required questions in SQL
+        question_snapshot = []
+        normalized_answers = {}
+        for idx, q in enumerate(active_questions):
+            val = answers_by_key.get(q.question_key)
+            if q.question_type == 'checkbox':
+                clean_val = _coerce_to_list(val)
+            else:
+                clean_val = _coerce_to_string(val)
+
+            if q.required and not _is_answered(clean_val):
+                return {"message": f"Please answer Question {idx + 1}: {q.label}"}, 400
+
+            normalized_answers[q.question_key] = clean_val
+            question_snapshot.append({
+                "question_key": q.question_key,
+                "label": q.label,
+                "question_type": q.question_type,
+                "value": clean_val,
+            })
+
+        # Keep any extra custom keys submitted alongside active questions
+        for k, v in answers_by_key.items():
+            if k not in normalized_answers:
+                normalized_answers[k] = v
+
+        # Safely sync core legacy columns without losing data when question types change
+        community_connection = (
+            _coerce_to_string(normalized_answers.get('community_connection'))[:255]
+            if 'community_connection' in normalized_answers else None
+        )
+        interested_info = (
+            _coerce_to_list(normalized_answers.get('interested_info'))
+            if 'interested_info' in normalized_answers else None
+        )
+        preferred_schedule = (
+            _coerce_to_list(normalized_answers.get('preferred_schedule'))
+            if 'preferred_schedule' in normalized_answers else None
+        )
+        difficulties = (
+            _coerce_to_list(normalized_answers.get('difficulties'))
+            if 'difficulties' in normalized_answers else None
+        )
+        involvement_drivers = (
+            _coerce_to_list(normalized_answers.get('involvement_drivers'))
+            if 'involvement_drivers' in normalized_answers else None
+        )
+        improvements_feedback = (
+            _coerce_to_string(normalized_answers.get('improvements_feedback'))
+            if 'improvements_feedback' in normalized_answers else None
+        )
 
         user_id = current_user.id
         survey = NCSNCFSurvey.query.filter_by(user_id=user_id).first()
 
         if survey:
+            # Merge with any previously saved custom answers so older answers are never silently dropped
+            merged_answers = dict(survey.answers_json or {})
+            merged_answers.update(normalized_answers)
             survey.organization = body.get('organization', survey.organization)
-            survey.community_connection = body.get('community_connection')
-            survey.interested_info = interested_info
-            survey.difficulties = difficulties
-            survey.involvement_drivers = involvement_drivers
-            survey.improvements_feedback = improvements_feedback
-            if hasattr(survey, 'preferred_schedule'):
-                survey.preferred_schedule = preferred_schedule
-            survey.find_methods = preferred_schedule
+            survey.answers_json = merged_answers
+            survey.question_snapshot = question_snapshot
+            survey.survey_version = cfg.version
+            if community_connection is not None:
+                survey.community_connection = community_connection
+            if interested_info is not None:
+                survey.interested_info = interested_info
+            if preferred_schedule is not None:
+                if hasattr(survey, 'preferred_schedule'):
+                    survey.preferred_schedule = preferred_schedule
+                survey.find_methods = preferred_schedule
+            if difficulties is not None:
+                survey.difficulties = difficulties
+            if involvement_drivers is not None:
+                survey.involvement_drivers = involvement_drivers
+            if improvements_feedback is not None:
+                survey.improvements_feedback = improvements_feedback
             survey.discovery_source = body.get('discovery_source') or survey.discovery_source or 'Direct'
             survey.visit_frequency = body.get('visit_frequency') or survey.visit_frequency or 'N/A'
             survey.main_reason = body.get('main_reason') or survey.main_reason or 'Programs and activities'
@@ -172,25 +424,28 @@ class NCSNCFSurveyAPI(Resource):
                 organization=body.get('organization', 'North County Special Needs Community Foundation'),
                 discovery_source=body.get('discovery_source', 'Direct'),
                 visit_frequency=body.get('visit_frequency', 'N/A'),
-                interested_info=interested_info,
-                community_connection=body.get('community_connection'),
+                interested_info=interested_info or [],
+                community_connection=community_connection or '',
                 main_reason=body.get('main_reason', 'Programs and activities'),
                 location=body.get('location', 'Unspecified'),
-                find_methods=preferred_schedule,
+                find_methods=preferred_schedule or [],
                 important_info=[],
                 cost_info=[],
-                difficulties=difficulties,
-                improvements_feedback=improvements_feedback,
+                difficulties=difficulties or [],
+                improvements_feedback=improvements_feedback or '',
                 useful_features=[],
                 browsing_preference='Unspecified',
                 design_importance='Unspecified',
                 ease_of_use='Unspecified',
                 accessibility_features=[],
                 learning_pref=[],
-                involvement_drivers=involvement_drivers
+                involvement_drivers=involvement_drivers or [],
+                answers_json=normalized_answers,
+                question_snapshot=question_snapshot,
+                survey_version=cfg.version,
             )
             if hasattr(NCSNCFSurvey, 'preferred_schedule'):
-                survey_kwargs['preferred_schedule'] = preferred_schedule
+                survey_kwargs['preferred_schedule'] = preferred_schedule or []
 
             survey = NCSNCFSurvey(**survey_kwargs)
 
@@ -198,7 +453,6 @@ class NCSNCFSurveyAPI(Resource):
             db.session.add(survey)
             db.session.commit()
             result = survey.read()
-            result['preferred_schedule'] = preferred_schedule
             return jsonify(result)
         except Exception as e:
             db.session.rollback()
@@ -391,5 +645,6 @@ class NCSNCFEventRecommendationAPI(Resource):
         })
 
 
+api.add_resource(NCSNCFSurveySchemaAPI, '/api/survey/schema')
 api.add_resource(NCSNCFSurveyAPI, '/api/profile/ncsncf')
 api.add_resource(NCSNCFEventRecommendationAPI, '/api/survey/ml-recommendations')

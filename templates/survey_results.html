@@ -101,28 +101,56 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 });
 
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    }[ch]));
+}
+
+function formatAnswerValue(val) {
+    if (Array.isArray(val)) return val.length ? val.join(', ') : 'None';
+    const text = String(val ?? '').trim();
+    return text || 'None';
+}
+
 function viewSurveyDetails(index) {
     const res = window.allSurveyResults[index];
     if (!res) return;
 
     document.getElementById('modalUid').textContent = res.uid || 'Anonymous';
-    
-    const formatList = (list) => Array.isArray(list) && list.length ? list.join(', ') : 'None';
+
+    const dynamicAnswers = Array.isArray(res.answers) && res.answers.length
+        ? res.answers
+        : [
+            { label: 'Community Connection', value: res.community_connection },
+            { label: 'Program & Activity Interests', value: res.interested_info },
+            { label: 'Best Days & Times', value: res.preferred_schedule },
+            { label: 'Barriers to Participation', value: res.difficulties },
+            { label: 'Ways to Get Involved', value: res.involvement_drivers },
+            { label: 'Event / Activity Ideas', value: res.improvements_feedback }
+        ];
+
+    const answersRowsHtml = dynamicAnswers.map((entry, idx) => `
+        <div class="col-12">
+            <strong>${idx + 1}. ${escapeHtml(entry.label || entry.question_key || 'Question')}:</strong>
+            ${escapeHtml(formatAnswerValue(entry.value))}
+        </div>
+    `).join('');
 
     const html = `
         <div class="mb-3">
-            <p><strong>User UID:</strong> ${res.uid || 'N/A'} (User ID: ${res.user_id || 'N/A'})</p>
-            <p><strong>Submitted At:</strong> ${res.submitted_at ? new Date(res.submitted_at).toLocaleString() : 'N/A'}</p>
-            <p><strong>Organization:</strong> ${res.organization || 'N/A'}</p>
+            <p><strong>User UID:</strong> ${escapeHtml(res.uid || 'N/A')} (User ID: ${escapeHtml(res.user_id || 'N/A')})</p>
+            <p><strong>Submitted At:</strong> ${res.submitted_at ? escapeHtml(new Date(res.submitted_at).toLocaleString()) : 'N/A'}</p>
+            <p><strong>Organization:</strong> ${escapeHtml(res.organization || 'N/A')}</p>
+            <p><strong>Survey Version:</strong> v${escapeHtml(res.survey_version || 1)}</p>
         </div>
         <hr>
         <div class="row g-2">
-            <div class="col-12"><strong>1. Community Connection:</strong> ${res.community_connection || 'N/A'}</div>
-            <div class="col-12"><strong>2. Program &amp; Activity Interests:</strong> ${formatList(res.interested_info)}</div>
-            <div class="col-12"><strong>3. Best Days &amp; Times:</strong> ${formatList(res.preferred_schedule)}</div>
-            <div class="col-12"><strong>4. Barriers to Participation:</strong> ${formatList(res.difficulties)}</div>
-            <div class="col-12"><strong>5. Ways to Get Involved:</strong> ${formatList(res.involvement_drivers)}</div>
-            <div class="col-12"><strong>6. Event / Activity Ideas:</strong> ${res.improvements_feedback || 'None'}</div>
+            ${answersRowsHtml}
         </div>
     `;
 

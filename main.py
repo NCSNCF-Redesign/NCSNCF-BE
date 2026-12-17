@@ -70,6 +70,7 @@ from model.event_registration import (
 from model.media import Media
 from model.milestones import Milestones, initMilestones
 from model.page_content import PageContent, initPageContent
+from model.survey import NCSNCFSurvey, SurveyConfig, SurveyQuestion, initSurveySchema
 
 # server only Views
 
@@ -155,13 +156,20 @@ with app.app_context():
             db.session.execute(text('ALTER TABLE events ADD COLUMN image_url VARCHAR(512)'))
         db.session.commit()
 
-    # Ensure existing SQLite ncsncf_surveys tables have preferred_schedule column
+    # Ensure existing ncsncf_surveys tables have dynamic survey columns (non-destructive migration)
     if 'ncsncf_surveys' in inspector.get_table_names():
         existing_survey_cols = {col['name'] for col in inspector.get_columns('ncsncf_surveys')}
         if 'preferred_schedule' not in existing_survey_cols:
             db.session.execute(text('ALTER TABLE ncsncf_surveys ADD COLUMN preferred_schedule JSON'))
-            db.session.commit()
+        if 'answers_json' not in existing_survey_cols:
+            db.session.execute(text('ALTER TABLE ncsncf_surveys ADD COLUMN answers_json JSON'))
+        if 'question_snapshot' not in existing_survey_cols:
+            db.session.execute(text('ALTER TABLE ncsncf_surveys ADD COLUMN question_snapshot JSON'))
+        if 'survey_version' not in existing_survey_cols:
+            db.session.execute(text('ALTER TABLE ncsncf_surveys ADD COLUMN survey_version INTEGER DEFAULT 1'))
+        db.session.commit()
 
+    initSurveySchema()
     initJokes()
 
 # Tell Flask-Login the view function name of your login route
@@ -518,6 +526,7 @@ def generate_data():
     initPersonas()
     initPersonaUsers()
     initMilestones()
+    initSurveySchema()
     seed_schedules()
 
 app.cli.add_command(custom_cli)

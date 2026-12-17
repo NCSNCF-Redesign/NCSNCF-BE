@@ -1,5 +1,6 @@
 from flask import Blueprint, request, jsonify
 from __init__ import db
+from api.authorize import token_required
 from model.page_content import PageContent
 
 page_content_api = Blueprint('page_content_api', __name__, url_prefix='/api/page-content')
@@ -15,9 +16,10 @@ def get_page_content(page_key):
                 "hero_title": "Bringing People Together",
                 "org_subtitle": "North County Special Needs Community Foundation",
                 "hero_desc": (
-                    "Empowering adults with developmental disabilities in Poway and "
-                    "surrounding communities through heartfelt human connection, "
-                    "social inclusion, lifelong education, and independent housing opportunities."
+                    "For more than 25 years in Poway and North County San Diego, we have been "
+                    "bringing people and families together—making real friendships, building "
+                    "lasting community connections, and opening doors to adult education and "
+                    "independent housing for adults with developmental disabilities."
                 )
             }), 200
         return jsonify({"page_key": page_key}), 200
@@ -26,6 +28,7 @@ def get_page_content(page_key):
 
 
 @page_content_api.route('/<page_key>', methods=['POST', 'PUT'])
+@token_required(roles=['Admin', 'Teacher'])
 def save_page_content(page_key):
     data = request.get_json() or {}
     content = PageContent.query.filter_by(page_key=page_key).first()
