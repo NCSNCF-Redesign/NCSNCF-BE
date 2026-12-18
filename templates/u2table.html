@@ -10,6 +10,11 @@
 
       {% if is_staff %}
       <div class="d-flex flex-wrap align-items-center gap-3" id="accountFilters">
+        {% if current_user.is_admin() %}
+        <button type="button" class="btn btn-success btn-sm fw-semibold" id="openAddUserBtn" data-bs-toggle="modal" data-bs-target="#addUserModal">
+          + Add User
+        </button>
+        {% endif %}
         <div class="btn-group" role="group" aria-label="Filter by status">
           <button type="button" class="btn btn-outline-secondary btn-sm active" data-status="all">All</button>
           <button type="button" class="btn btn-outline-secondary btn-sm" data-status="true">Active</button>
@@ -135,6 +140,58 @@
         <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
         <button type="button" class="btn btn-primary btn-sm" id="roleSave">Save</button>
       </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if current_user.is_admin() %}
+<!-- Add User Modal (Admin Only) -->
+<div class="modal fade text-dark" id="addUserModal" tabindex="-1" aria-labelledby="addUserModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content bg-white text-dark">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold" id="addUserModalLabel">Add New User</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form id="addUserForm" novalidate>
+        <div class="modal-body">
+          <div id="addUserError" class="alert alert-danger py-2 px-3 small d-none" role="alert"></div>
+          <div class="mb-3">
+            <label for="addUserName" class="form-label fw-semibold">Full Name *</label>
+            <input type="text" class="form-control" id="addUserName" placeholder="e.g. Jane Doe" required>
+          </div>
+          <div class="mb-3">
+            <label for="addUserUid" class="form-label fw-semibold">Username (UID) *</label>
+            <input type="text" class="form-control" id="addUserUid" placeholder="e.g. janedoe" required>
+          </div>
+          <div class="mb-3">
+            <label for="addUserEmail" class="form-label fw-semibold">Email Address</label>
+            <input type="email" class="form-control" id="addUserEmail" placeholder="jane@example.com">
+          </div>
+          <div class="mb-3">
+            <label for="addUserPassword" class="form-label fw-semibold">Password *</label>
+            <input type="password" class="form-control" id="addUserPassword" placeholder="Create a strong password" required>
+            <div class="form-text">8+ characters with an uppercase letter, lowercase letter, number, and symbol (e.g. <code>! @ # $ %</code>).</div>
+          </div>
+          <div class="mb-3">
+            <label for="addUserRole" class="form-label fw-semibold">Role *</label>
+            <select id="addUserRole" class="form-select">
+              {% for role in role_options %}
+              <option value="{{ role }}"{% if role == 'User' %} selected{% endif %}>{{ role }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="addUserActive" checked>
+            <label class="form-check-label" for="addUserActive">Activate account immediately</label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-success btn-sm fw-semibold" id="addUserSubmitBtn">Create User</button>
+        </div>
+      </form>
     </div>
   </div>
 </div>
@@ -429,7 +486,80 @@
     }
   });
 
-  // 3. Load Commit Counts
+  // 3. Admin Add User Form Submission -> POST /api/user/admin-create
+  const addUserForm = document.getElementById("addUserForm");
+  const addUserModalEl = document.getElementById("addUserModal");
+  if (addUserModalEl && addUserForm) {
+    addUserModalEl.addEventListener("show.bs.modal", () => {
+      addUserForm.reset();
+      const errBox = document.getElementById("addUserError");
+      if (errBox) {
+        errBox.textContent = "";
+        errBox.classList.add("d-none");
+      }
+      const activeBox = document.getElementById("addUserActive");
+      if (activeBox) activeBox.checked = true;
+    });
+
+    addUserForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById("addUserError");
+      const submitBtn = document.getElementById("addUserSubmitBtn");
+      const showErr = (msg) => {
+        if (errBox) {
+          errBox.textContent = msg;
+          errBox.classList.remove("d-none");
+        }
+      };
+
+      if (errBox) {
+        errBox.textContent = "";
+        errBox.classList.add("d-none");
+      }
+
+      const payload = {
+        name: (document.getElementById("addUserName")?.value || "").trim(),
+        uid: (document.getElementById("addUserUid")?.value || "").trim(),
+        email: (document.getElementById("addUserEmail")?.value || "").trim(),
+        password: document.getElementById("addUserPassword")?.value || "",
+        role: document.getElementById("addUserRole")?.value || "User",
+        active: Boolean(document.getElementById("addUserActive")?.checked)
+      };
+
+      if (!payload.name || !payload.uid || !payload.password) {
+        showErr("Full Name, Username (UID), and Password are required.");
+        return;
+      }
+
+      const origLabel = submitBtn ? submitBtn.textContent : "Create User";
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Creating...";
+      }
+
+      try {
+        const res = await fetch("/api/user/admin-create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.message || `Could not create user (${res.status})`);
+        }
+        window.location.reload();
+      } catch (err) {
+        showErr(err.message || "Could not create user.");
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origLabel;
+        }
+      }
+    });
+  }
+
+  // 4. Load Commit Counts
   document.querySelectorAll('td[id^="commits-"]').forEach(async (cell) => {
     const uid = cell.id.replace("commits-", "");
     try {

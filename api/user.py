@@ -723,20 +723,56 @@ class _AdminCreate(Resource):
     @token_required(account_types.staff_roles())
     def post(self):
         body = request.get_json(silent=True) or {}
-        allowed = account_types.staff_created()
-        role = allowed.get((body.get('accountType') or "").lower())
-        name, uid, password = body.get('name'), body.get('uid'), body.get('password')
-        
-        if role is None:
-            return {'message': f"accountType must be one of: {', '.join(allowed)}"}, 400
-        if not name or not uid or not password:
-            return {'message': 'name, uid and password are required'}, 400
-            
-        user = User(name=name, uid=uid, password=password, role=role).create(
-            {'email': body['email']} if body.get('email') else None)
-        if not user:
-            return {'message': f'User ID {uid} is a duplicate or invalid'}, 400
-        return jsonify(_without_password(user.read()))
+        caller = g.current_user
+
+        # Allow specifying an explicit role (validated against caller's grantable roles)
+        # or a legacy accountType key from account_types.staff_created().
+        grantable = list(caller.grantable_roles())
+        requested_role = (body.get('role') or '').strip()
+        if requested_role:
+            role_match = next((r for r in grantable if r.lower() == requested_role.lower()), None)
+            if role_match is None:
+                return {'message': f"You may only assign one of these roles: {', '.join(grantable)}"}, 403
+            role = role_match
+        elif body.get('accountType'):
+            allowed = account_types.staff_created()
+            role = allowed.get((body.get('accountType') or "").lower())
+            if role is None:
+                return {'message': f"accountType must be one of: {', '.join(allowed)}"}, 400
+        else:
+            role = 'User'
+
+        name = (body.get('name') or '').strip()
+        uid = (body.get('uid') or '').strip()
+        password = body.get('password') or ''
+        email = (body.get('email') or '').strip()
+
+        if len(name) < 2:
+            return {'message': 'Full name must be at least 2 characters.'}, 400
+        if len(uid) < 2:
+            return {'message': 'Username (UID) must be at least 2 characters.'}, 400
+        if email and ('@' not in email or '.' not in email.split('@')[-1]):
+            return {'message': 'Please enter a valid email address.'}, 400
+        if not meets_password_rule(password):
+            return {'message': PASSWORD_RULE}, 400
+        if User.query.filter_by(_uid=uid).first():
+            return {'message': f'User ID "{uid}" already exists.'}, 400
+
+        try:
+            user = User(name=name, uid=uid, password=password, role=role)
+            created = user.create({'email': email} if email else None)
+        except WeakPasswordError as exc:
+            return {'message': str(exc)}, 400
+
+        if not created:
+            return {'message': f'Could not create user "{uid}" (duplicate or invalid).'}, 400
+
+        # Admin-created accounts are active immediately unless explicitly created inactive
+        should_activate = body.get('active', True)
+        if should_activate is not False:
+            created.activate()
+
+        return jsonify(_without_password(created.read()))
 
 class _Class(Resource):
     @token_required()
