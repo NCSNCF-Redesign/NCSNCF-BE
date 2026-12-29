@@ -144,8 +144,14 @@
         </div>
 
         <div class="col-md-12">
-          <label class="form-label fw-semibold">Description</label>
-          <textarea name="description" rows="2" placeholder="Event details, accessibility notes, or schedule..." class="form-control"></textarea>
+          <label for="eventAccessibility" class="form-label fw-semibold">Accessibility Description <span class="text-muted fw-normal">(optional)</span></label>
+          <textarea name="accessibility" id="eventAccessibility" rows="2" placeholder="e.g., Wheelchair-accessible seating and restrooms, quiet sensory room available, ASL interpretation, paved walkways..." class="form-control" aria-describedby="eventAccessibilityHelp"></textarea>
+          <div id="eventAccessibilityHelp" class="form-text">Describe physical access, sensory accommodations, ASL/captions, parking, or support available for attendees.</div>
+        </div>
+
+        <div class="col-md-12">
+          <label for="eventDescription" class="form-label fw-semibold">Description</label>
+          <textarea name="description" id="eventDescription" rows="2" placeholder="Event details or schedule..." class="form-control"></textarea>
         </div>
       </div>
       <button type="submit" class="btn btn-primary mt-3 px-4">Add Event</button>
@@ -212,6 +218,7 @@
             <th>Location</th>
             <th>Category</th>
             <th>Cost / RSVP</th>
+            <th>Accessibility</th>
             <th>Description</th>
             <th>Action</th>
           </tr>
@@ -243,6 +250,21 @@
             <td>{{ event.category }}</td>
             <td>{{ event.cost_rsvp or '—' }}</td>
             <td>
+              {% if event.accessibility and event.accessibility|length > 60 %}
+                {{ event.accessibility[:60] }}...
+                <button type="button"
+                        class="btn btn-link btn-sm p-0 ms-1"
+                        data-bs-toggle="modal"
+                        data-bs-target="#descriptionModal"
+                        data-title="{{ event.title }} — Accessibility"
+                        data-description="{{ event.accessibility }}">
+                  Read more
+                </button>
+              {% else %}
+                {{ event.accessibility or '—' }}
+              {% endif %}
+            </td>
+            <td>
               {% if event.description and event.description|length > 60 %}
                 {{ event.description[:60] }}...
                 <button type="button"
@@ -272,6 +294,7 @@
                       data-location="{{ event.location }}"
                       data-category="{{ event.category }}"
                       data-cost-rsvp="{{ event.cost_rsvp or '' }}"
+                      data-accessibility="{{ event.accessibility or '' }}"
                       data-description="{{ event.description or '' }}"
                       data-media-id="{{ event.media_id or '' }}"
                       data-media-label="{{ (event.media.caption or event.media.filename) if event.media else '' }}"
@@ -392,7 +415,13 @@
             </div>
 
             <div class="col-md-12">
-              <label class="form-label">Description</label>
+              <label for="editEventAccessibility" class="form-label">Accessibility Description <span class="text-muted fw-normal">(optional)</span></label>
+              <textarea name="accessibility" id="editEventAccessibility" rows="2" placeholder="e.g., Wheelchair-accessible seating, quiet sensory room, ASL interpretation..." class="form-control" aria-describedby="editEventAccessibilityHelp"></textarea>
+              <div id="editEventAccessibilityHelp" class="form-text">Describe physical access, sensory accommodations, ASL/captions, parking, or support available for attendees.</div>
+            </div>
+
+            <div class="col-md-12">
+              <label for="editEventDescription" class="form-label">Description</label>
               <textarea name="description" id="editEventDescription" rows="3" class="form-control"></textarea>
             </div>
           </div>
@@ -519,6 +548,7 @@
     const endTimeInput = form.querySelector('input[name="end_time"]');
     const formatSelect = form.querySelector('select[name="format"]');
     const costRsvpInput = form.querySelector('input[name="cost_rsvp"]');
+    const accessibilityInput = form.querySelector('textarea[name="accessibility"]');
     const descInput = form.querySelector('textarea[name="description"]');
 
     if (titleInput) titleInput.value = ev.title || '';
@@ -532,6 +562,7 @@
     if (endTimeInput && ev.suggested_end_time) endTimeInput.value = ev.suggested_end_time;
     if (formatSelect && ev.format) formatSelect.value = ev.format;
     if (costRsvpInput) costRsvpInput.value = ev.cost_rsvp || '';
+    if (accessibilityInput) accessibilityInput.value = ev.accessibility || '';
     if (descInput) descInput.value = ev.description || ev.reason || '';
 
     form.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -708,6 +739,7 @@
       document.getElementById('editEventEndTime').value = to24HourTime(button.getAttribute('data-end-time'));
       document.getElementById('editEventLocation').value = button.getAttribute('data-location');
       document.getElementById('editEventCostRsvp').value = button.getAttribute('data-cost-rsvp') || '';
+      document.getElementById('editEventAccessibility').value = button.getAttribute('data-accessibility') || '';
 
       const formatSelect = document.getElementById('editEventFormat');
       const currentFormat = button.getAttribute('data-format') || 'In-person';

@@ -7,6 +7,7 @@
     "capacity": 40,
     "date": "Seasonal — Contact Tony for schedule",
     "location": "Poway & Rancho Bernardo Fields",
+    "accessibility": "Wheelchair-accessible dugouts and paved walkways; shaded seating area for families.",
     "description": "Special Olympics adult softball practices and games coached by Tony Rubino for athletes of all ability levels and their families."
   },
   {
@@ -17,6 +18,7 @@
     "capacity": 100,
     "date": "Twice Monthly — See unifiedsocialclub.com",
     "location": "Mickey Cafagna Community Center, 13094 Civic Center Dr, Poway",
+    "accessibility": "ADA-accessible community center entrance and restrooms; quiet space available upon request.",
     "description": "Free twice-a-month social nights featuring games, karaoke, crafts, pizza, and making new friends. Family members and caregivers are welcome."
   },
   {
@@ -27,6 +29,7 @@
     "capacity": 60,
     "date": "Monthly — Email PowayPASS@gmail.com",
     "location": "Poway / Hybrid",
+    "accessibility": "Wheelchair-accessible meeting room with Zoom closed captioning available for remote attendees.",
     "description": "Monthly networking and resource discussions for parents and caregivers of teens and adults (15+) with developmental disabilities."
   },
   {
@@ -37,6 +40,7 @@
     "capacity": 200,
     "date": "Annual Fall Tradition — Date TBA",
     "location": "Poway, CA",
+    "accessibility": "Accessible stadium pathways, restrooms, and designated seating; shaded areas available.",
     "description": "Annual community game bringing together the Poway Padres, Poway Sheriffs, Firefighters, and community leaders—originally started as the Halloween Jack O Smash."
   }
 ]

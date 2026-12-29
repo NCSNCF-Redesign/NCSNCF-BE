@@ -13,6 +13,7 @@ class Event(db.Model):
     category = db.Column(db.String(100), nullable=False)
     format = db.Column(db.String(100), nullable=True, default="In-person")
     cost_rsvp = db.Column(db.String(255), nullable=True)
+    accessibility = db.Column(db.Text, nullable=True)
     description = db.Column(db.Text, nullable=True)
 
     # Thumbnail support (linked to Media Library or direct URL)
@@ -29,6 +30,7 @@ class Event(db.Model):
         category="",
         format="In-person",
         cost_rsvp="",
+        accessibility="",
         description="",
         end_date=None,
         end_time=None,
@@ -44,6 +46,7 @@ class Event(db.Model):
         self.category = category
         self.format = format
         self.cost_rsvp = cost_rsvp
+        self.accessibility = (accessibility or "").strip() or None
         self.description = description
         self.media_id = media_id or None
         self.image_url = (image_url or "").strip() or None
@@ -66,6 +69,7 @@ class Event(db.Model):
             "category": self.category,
             "format": self.format,
             "cost_rsvp": self.cost_rsvp,
+            "accessibility": self.accessibility or "",
             "description": self.description,
             "media_id": self.media_id,
             "image_url": self.get_thumbnail_url(),

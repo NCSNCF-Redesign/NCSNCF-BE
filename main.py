@@ -149,13 +149,15 @@ with app.app_context():
 
     db.create_all()
 
-    # Ensure existing SQLite events tables have thumbnail columns
+    # Ensure existing SQLite events tables have thumbnail and accessibility columns
     if 'events' in inspector.get_table_names():
         existing_cols = {col['name'] for col in inspector.get_columns('events')}
         if 'media_id' not in existing_cols:
             db.session.execute(text('ALTER TABLE events ADD COLUMN media_id INTEGER REFERENCES media(id)'))
         if 'image_url' not in existing_cols:
             db.session.execute(text('ALTER TABLE events ADD COLUMN image_url VARCHAR(512)'))
+        if 'accessibility' not in existing_cols:
+            db.session.execute(text('ALTER TABLE events ADD COLUMN accessibility TEXT'))
         db.session.commit()
 
     # Ensure existing ncsncf_surveys tables have dynamic survey columns (non-destructive migration)
@@ -385,6 +387,7 @@ def manage_events():
         category = request.form.get('category', '').strip()
         event_format = request.form.get('format', 'In-person').strip()
         cost_rsvp = request.form.get('cost_rsvp', '').strip()
+        accessibility = request.form.get('accessibility', '').strip()
         description = request.form.get('description', '').strip()
         repeat = request.form.get('repeat', 'none').strip()
         repeat_until = request.form.get('repeat_until', '').strip()
@@ -423,6 +426,7 @@ def manage_events():
                         category=category,
                         format=event_format,
                         cost_rsvp=cost_rsvp,
+                        accessibility=accessibility,
                         description=description,
                         media_id=media_id,
                         image_url=image_url
@@ -491,6 +495,7 @@ def edit_event(event_id):
     event.category = request.form.get('category', event.category)
     event.format = request.form.get('format', event.format)
     event.cost_rsvp = request.form.get('cost_rsvp', '').strip()
+    event.accessibility = request.form.get('accessibility', '').strip() or None
     event.description = request.form.get('description', '')
 
     raw_media_id = request.form.get('media_id', '').strip()
